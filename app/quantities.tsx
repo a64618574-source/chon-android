@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { router } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { ActionButton, BrandHeader, COLORS, Page, SectionTitle } from "@/components/archon-ui";
 import { getProjects, type ArchonProject } from "@/lib/projects";
@@ -34,7 +34,7 @@ export default function QuantitiesScreen() {
     return () => { active = false; };
   }, []);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
     if (!selectedId) {
       setWallLength(0);
@@ -58,7 +58,7 @@ export default function QuantitiesScreen() {
         if (active) setError("تعذّر قراءة المخطط أو فتحاته للمشروع المحدد.");
       });
     return () => { active = false; };
-  }, [selectedId]);
+  }, [selectedId]));
 
   const height = Math.max(0, Number(wallHeight.replace(",", ".")) || 0);
   const rate = Math.max(0, Number(pricePerSquareMeter.replace(",", ".")) || 0);
