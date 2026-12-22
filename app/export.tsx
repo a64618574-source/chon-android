@@ -7,7 +7,7 @@ import { findClosedRooms, getProjectDrawing } from "@/lib/drawings";
 import { getProjectOpenings } from "@/lib/openings";
 import { getProjectFurniture } from "@/lib/furniture";
 import { getProjectDimensions } from "@/lib/dimensions";
-import { getProjectSystems } from "@/lib/systems";
+import { getProjectSystems, getProjectSystemRoutes } from "@/lib/systems";
 import { buildPlanDxf } from "@/lib/dxf";
 import { buildPlanPdf } from "@/lib/pdf";
 import { calculateBillOfQuantities } from "@/lib/boq";
@@ -21,7 +21,7 @@ export default function ExportScreen() {
   const [pdf, setPdf] = useState("");
   const [csv, setCsv] = useState("");
   const [savingFormat, setSavingFormat] = useState<"DXF" | "PDF" | "CSV" | null>(null);
-  const [counts, setCounts] = useState({ walls: 0, openings: 0, furniture: 0, dimensions: 0, electrical: 0, plumbing: 0 });
+  const [counts, setCounts] = useState({ walls: 0, openings: 0, furniture: 0, dimensions: 0, electrical: 0, plumbing: 0, electricalRoutes: 0, plumbingRoutes: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -31,12 +31,13 @@ export default function ExportScreen() {
     async function load() {
       try {
         if (!activeProjectId) throw new Error("لم يتم تحديد المشروع.");
-        const [drawing, openings, furniture, dimensions, systems] = await Promise.all([
+        const [drawing, openings, furniture, dimensions, systems, systemRoutes] = await Promise.all([
           getProjectDrawing(activeProjectId, activeFloorId),
           getProjectOpenings(activeProjectId, activeFloorId),
           getProjectFurniture(activeProjectId, activeFloorId),
           getProjectDimensions(activeProjectId, activeFloorId),
           getProjectSystems(activeProjectId, activeFloorId),
+          getProjectSystemRoutes(activeProjectId, activeFloorId),
         ]);
         const output = buildPlanDxf({
           walls: drawing.walls,
@@ -44,16 +45,17 @@ export default function ExportScreen() {
           furniture,
           dimensions,
           systems,
+          systemRoutes,
           drawingName: `ARCHON_${activeFloorId}`,
         });
-        const pdfOutput = buildPlanPdf({ walls: drawing.walls, openings, furniture, dimensions, systems, projectName: `ARCHON ${activeProjectId}`, floorName: activeFloorId });
+        const pdfOutput = buildPlanPdf({ walls: drawing.walls, openings, furniture, dimensions, systems, systemRoutes, projectName: `ARCHON ${activeProjectId}`, floorName: activeFloorId });
         const boq = calculateBillOfQuantities({ walls: drawing.walls, openings, rooms: findClosedRooms(drawing.walls), electricalCount: systems.filter(item => item.system === "electrical").length, plumbingCount: systems.filter(item => item.system === "plumbing").length });
         const csvOutput = buildBoqCsv(boq.lines, `ARCHON ${activeProjectId}`, activeFloorId);
         if (!alive) return;
         setDxf(output);
         setPdf(pdfOutput);
         setCsv(csvOutput);
-        setCounts({ walls: drawing.walls.length, openings: openings.length, furniture: furniture.length, dimensions: dimensions.length, electrical: systems.filter(item => item.system === "electrical").length, plumbing: systems.filter(item => item.system === "plumbing").length });
+        setCounts({ walls: drawing.walls.length, openings: openings.length, furniture: furniture.length, dimensions: dimensions.length, electrical: systems.filter(item => item.system === "electrical").length, plumbing: systems.filter(item => item.system === "plumbing").length, electricalRoutes: systemRoutes.filter(item => item.system === "electrical").length, plumbingRoutes: systemRoutes.filter(item => item.system === "plumbing").length });
       } catch (cause) {
         if (alive) setError(cause instanceof Error ? cause.message : "تعذّر تجهيز التصدير.");
       } finally {
@@ -134,6 +136,8 @@ export default function ExportScreen() {
           ["الأبعاد اليدوية", counts.dimensions],
           ["نقاط الكهرباء", counts.electrical],
           ["نقاط السباكة", counts.plumbing],
+          ["مسارات الكهرباء", counts.electricalRoutes],
+          ["مسارات السباكة", counts.plumbingRoutes],
         ].map(([label, value]) => (
           <View key={label} className="mb-2 flex-row items-center justify-between border-b border-[#243448] pb-2">
             <Text className="text-sm text-[#b8c4d4]">{label}</Text>
