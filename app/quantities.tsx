@@ -24,6 +24,7 @@ export default function QuantitiesScreen() {
   const [plumbingCount, setPlumbingCount] = useState(0);
   const [wallHeight, setWallHeight] = useState("3");
   const [pricePerSquareMeter, setPricePerSquareMeter] = useState("");
+  const [wastePercent, setWastePercent] = useState("5");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -95,6 +96,7 @@ export default function QuantitiesScreen() {
 
   const height = Math.max(0, Number(wallHeight.replace(",", ".")) || 0);
   const rate = Math.max(0, Number(pricePerSquareMeter.replace(",", ".")) || 0);
+  const waste = Math.max(0, Math.min(50, Number(wastePercent.replace(",", ".")) || 0));
   const grossWallArea = useMemo(() => wallLength * height, [wallLength, height]);
   const netWallArea = Math.max(0, grossWallArea - openingArea);
   const estimatedCost = netWallArea * rate;
@@ -105,7 +107,7 @@ export default function QuantitiesScreen() {
     wallHeightMeters: height,
     electricalCount,
     plumbingCount,
-  }), [wallsForBoq, openingsForBoq, roomsForBoq, height, electricalCount, plumbingCount]);
+  }), [wallsForBoq, openingsForBoq, roomsForBoq, height, waste, electricalCount, plumbingCount]);
   const selectedProject = projects.find((project) => project.id === selectedId);
 
   return (
@@ -135,6 +137,8 @@ export default function QuantitiesScreen() {
         <View className="mt-4 border-t border-[#243448] pt-4">
           <Text className="mb-2 text-sm font-bold text-[#eef2f7]">ارتفاع الجدار (متر)</Text>
           <TextInput value={wallHeight} onChangeText={setWallHeight} keyboardType="decimal-pad" placeholder="3" placeholderTextColor="#718096" className="rounded-xl border border-[#34465d] bg-[#0b1420] px-4 py-3 text-right text-[#eef2f7]" />
+          <Text className="mb-2 mt-4 text-sm font-bold text-[#eef2f7]">نسبة الهدر للمواد (%)</Text>
+          <TextInput value={wastePercent} onChangeText={setWastePercent} keyboardType="decimal-pad" placeholder="5" placeholderTextColor="#718096" className="rounded-xl border border-[#34465d] bg-[#0b1420] px-4 py-3 text-right text-[#eef2f7]" />
           <Text className="mb-2 mt-4 text-sm font-bold text-[#eef2f7]">سعر المتر المربع (اختياري)</Text>
           <TextInput value={pricePerSquareMeter} onChangeText={setPricePerSquareMeter} keyboardType="decimal-pad" placeholder="أدخل السعر" placeholderTextColor="#718096" className="rounded-xl border border-[#34465d] bg-[#0b1420] px-4 py-3 text-right text-[#eef2f7]" />
         </View>
