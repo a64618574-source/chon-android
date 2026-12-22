@@ -1,11 +1,12 @@
 import type { WallSegment } from "@/lib/drawings";
 import type { WallOpening } from "@/lib/openings";
 import type { FurnitureElement } from "@/lib/furniture";
+import type { PlanSystemElement } from "@/lib/systems";
 
 export type Point3D = { x: number; y: number; z: number };
 export type ModelFace = {
   id: string;
-  kind: "wall" | "furniture" | "floor";
+  kind: "wall" | "furniture" | "floor" | "system";
   color: string;
   points: [Point3D, Point3D, Point3D, Point3D];
   depth: number;
@@ -65,6 +66,7 @@ export function buildModel3D(input: {
   walls: WallSegment[];
   openings: WallOpening[];
   furniture: FurnitureElement[];
+  systems?: PlanSystemElement[];
   floorElevationMeters?: number;
   wallHeightMeters?: number;
   wallThicknessMeters?: number;
@@ -111,6 +113,18 @@ export function buildModel3D(input: {
       id:`furniture-${item.id}`,kind:"furniture",color:item.color,
       centerX:item.x,centerY:item.y,alongX:Math.cos(angle),alongY:Math.sin(angle),
       width:item.widthMeters,depth:item.depthMeters,bottom:elevation,height,
+    }));
+  }
+
+  // Utility points are represented as small, color-coded 3D markers.
+  for (const item of input.systems ?? []) {
+    const angle = item.rotationDegrees * Math.PI / 180;
+    const color = item.system === "electrical" ? "#e8b04b" : "#35d0e6";
+    faces.push(...boxFaces({
+      id: `system-${item.id}`, kind: "system", color,
+      centerX: item.x, centerY: item.y,
+      alongX: Math.cos(angle), alongY: Math.sin(angle),
+      width: 0.14, depth: 0.14, bottom: elevation + 0.02, height: 0.12,
     }));
   }
 
