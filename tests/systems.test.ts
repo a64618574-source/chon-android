@@ -122,6 +122,12 @@ describe("utility system editing and plan audit", () => {
     expect(audit.issues).toEqual([]);
   });
 
+  it("detects duplicate routes even when the duplicate is drawn in reverse", () => {
+    const reversed = { ...routes[0], id: "r-reversed", fromElementId: "b", toElementId: "a", points: [...routes[0].points].reverse() };
+    const audit = analyzeUtilityPlan(elements, [routes[0], reversed]);
+    expect(audit.issues.some(issue => issue.code === "duplicate-route" && issue.routeId === "r-reversed")).toBe(true);
+  });
+
   it("reports missing endpoints and route endpoint drift", () => {
     const missing = { ...routes[0], id: "missing", toElementId: "gone" };
     const drift = { ...routes[0], id: "drift", points: [{ x: 9, y: 9 }, { x: 5, y: 2 }] };
