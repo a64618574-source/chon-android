@@ -5,7 +5,7 @@ import type { FurnitureElement } from "@/lib/furniture";
 export type Point3D = { x: number; y: number; z: number };
 export type ModelFace = {
   id: string;
-  kind: "wall" | "furniture";
+  kind: "wall" | "furniture" | "floor";
   color: string;
   points: [Point3D, Point3D, Point3D, Point3D];
   depth: number;
@@ -112,6 +112,21 @@ export function buildModel3D(input: {
       centerX:item.x,centerY:item.y,alongX:Math.cos(angle),alongY:Math.sin(angle),
       width:item.widthMeters,depth:item.depthMeters,bottom:elevation,height,
     }));
+  }
+
+  // Add a subtle floor slab under all generated geometry.
+  const geometryPoints = faces.flatMap(face => face.points);
+  if (geometryPoints.length) {
+    const minX = Math.min(...geometryPoints.map(point => point.x)) - 0.35;
+    const maxX = Math.max(...geometryPoints.map(point => point.x)) + 0.35;
+    const minY = Math.min(...geometryPoints.map(point => point.y)) - 0.35;
+    const maxY = Math.max(...geometryPoints.map(point => point.y)) + 0.35;
+    const z = elevation - 0.01;
+    const points: [Point3D, Point3D, Point3D, Point3D] = [
+      { x: minX, y: minY, z }, { x: maxX, y: minY, z },
+      { x: maxX, y: maxY, z }, { x: minX, y: maxY, z },
+    ];
+    faces.push({ id: "floor-slab", kind: "floor", color: "#263648", points, depth: -1_000_000 });
   }
 
   const all=faces.flatMap(face=>face.points);
