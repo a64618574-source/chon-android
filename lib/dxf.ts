@@ -3,7 +3,7 @@ import type { WallOpening } from "@/lib/openings";
 import type { FurnitureElement } from "@/lib/furniture";
 import type { PlanDimension } from "@/lib/dimensions";
 import type { PlanSystemElement } from "@/lib/systems";
-import { splitWallsAtOpenings } from "@/lib/opening-geometry";
+import { splitWallsAtOpenings } from "./opening-geometry";
 
 type Pair = { x: number; y: number };
 const pair = (x: number, y: number): Pair => ({ x, y });
