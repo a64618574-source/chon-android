@@ -32,6 +32,9 @@ const VIEW_HEIGHT = 700;
 const PIXELS_PER_METER = 40;
 const GRID_STEP_METERS = 0.25;
 
+type EditorSnapshot = { walls: WallSegment[]; furniture: FurnitureElement[]; dimensions: PlanDimension[]; openings: WallOpening[] };
+type FurnitureDrag = { id: string; originX: number; originY: number; before: EditorSnapshot; moved: boolean };
+
 function wallLength(wall: WallSegment) {
   return Math.hypot(wall.end.x - wall.start.x, wall.end.y - wall.start.y);
 }
@@ -55,10 +58,10 @@ export default function StudioScreen() {
   const activeFloorId = typeof floorId === "string" ? floorId : "ground";
   const [floors, setFloors] = useState<ArchonFloor[]>([]);
   const [layers, setLayers] = useState<DrawingLayerSettings>({ ...DEFAULT_DRAWING_LAYERS });
-  const [undoStack, setUndoStack] = useState<WallSegment[][]>([]);
-  const [redoStack, setRedoStack] = useState<WallSegment[][]>([]);
-  const undoRef = useRef<WallSegment[][]>([]);
-  const redoRef = useRef<WallSegment[][]>([]);
+  const [undoStack, setUndoStack] = useState<EditorSnapshot[]>([]);
+  const [redoStack, setRedoStack] = useState<EditorSnapshot[]>([]);
+  const undoRef = useRef<EditorSnapshot[]>([]);
+  const redoRef = useRef<EditorSnapshot[]>([]);
   const [layersOpen, setLayersOpen] = useState(false);
   const [furniture, setFurniture] = useState<FurnitureElement[]>([]);
   const [dimensions, setDimensions] = useState<PlanDimension[]>([]);
@@ -79,10 +82,30 @@ export default function StudioScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const wallsRef = useRef<WallSegment[]>([]);
+  const furnitureRef = useRef<FurnitureElement[]>([]);
+  const dimensionsRef = useRef<PlanDimension[]>([]);
+  const openingsRef = useRef<WallOpening[]>([]);
+  const furnitureDragRef = useRef<FurnitureDrag | null>(null);
 
   useEffect(() => {
     wallsRef.current = walls;
   }, [walls]);
+  useEffect(() => { furnitureRef.current = furniture; }, [furniture]);
+  useEffect(() => { dimensionsRef.current = dimensions; }, [dimensions]);
+  useEffect(() => { openingsRef.current = openings; }, [openings]);
+
+  const getEditorSnapshot = (): EditorSnapshot => ({
+    walls: wallsRef.current.map(item => ({ ...item, start: { ...item.start }, end: { ...item.end } })),
+    furniture: furnitureRef.current.map(item => ({ ...item })),
+    dimensions: dimensionsRef.current.map(item => ({ ...item, start: { ...item.start }, end: { ...item.end } })),
+    openings: openingsRef.current.map(item => ({ ...item })),
+  });
+  const pushUndo = (snapshot: EditorSnapshot = getEditorSnapshot()) => {
+    undoRef.current = [...undoRef.current.slice(-49), snapshot];
+    redoRef.current = [];
+    setUndoStack(undoRef.current);
+    setRedoStack([]);
+  };
 
   useFocusEffect(useCallback(() => {
     let alive = true;
@@ -107,8 +130,8 @@ export default function StudioScreen() {
         setProject(found);
         setFloors(savedFloors);
         setLayers(savedLayers);
-        setFurniture(savedFurniture);
-        setDimensions(savedDimensions);
+        setFurniture(savedFurniture); furnitureRef.current = savedFurniture;
+        setDimensions(savedDimensions); dimensionsRef.current = savedDimensions;
         setDimensionStart(null);
         setSelectedFurnitureId(null);
         setSelectedDimensionId(null);
@@ -116,7 +139,7 @@ export default function StudioScreen() {
         setUndoStack([]); setRedoStack([]);
         setWalls(drawing.walls);
         wallsRef.current = drawing.walls;
-        setOpenings(savedOpenings);
+        setOpenings(savedOpenings); openingsRef.current = savedOpenings;
         if (!found) setError("لم يتم العثور على المشروع المرتبط بهذا المخطط.");
       } catch {
         if (alive) setError("تعذّر تحميل المخطط من ذاكرة الجهاز.");
@@ -144,7 +167,7 @@ export default function StudioScreen() {
         saveProjectDrawing(activeProjectId, nextWalls, activeFloorId),
         saveProjectOpenings(activeProjectId, validOpenings, activeFloorId),
       ]);
-      setOpenings(validOpenings);
+      setOpenings(validOpenings); openingsRef.current = validOpenings;
       setError(validOpenings.length < currentOpenings.length
         ? "تم حذف فتحات خرجت عن حدود الجدار بعد تعديل المخطط."
         : "");
@@ -175,8 +198,9 @@ export default function StudioScreen() {
       else {
         const measured = Math.hypot(point.x - dimensionStart.x, point.y - dimensionStart.y);
         if (measured >= 0.1) {
-          const next = [...dimensions, { id: `dimension-${Date.now().toString(36)}-${dimensions.length}`, start: dimensionStart, end: point, offsetMeters: 0.35, label: `${measured.toFixed(2)} m`, createdAt: new Date().toISOString() }];
-          setDimensions(next);
+          pushUndo();
+          const next = [...dimensionsRef.current, { id: `dimension-${Date.now().toString(36)}-${dimensionsRef.current.length}`, start: dimensionStart, end: point, offsetMeters: 0.35, label: `${measured.toFixed(2)} m`, createdAt: new Date().toISOString() }];
+          dimensionsRef.current = next; setDimensions(next);
           void saveProjectDimensions(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ البُعد الهندسي."));
         }
         setDimensionStart(null);
@@ -187,8 +211,9 @@ export default function StudioScreen() {
     if (mode === "furniture") {
       const catalogItem = FURNITURE_CATALOG.find(item => item.type === catalogType);
       if (catalogItem) {
-        const next = [...furniture, { id: `furniture-${Date.now().toString(36)}-${furniture.length}`, type: catalogItem.type, name: catalogItem.name, x: point.x, y: point.y, widthMeters: catalogItem.widthMeters, depthMeters: catalogItem.depthMeters, rotationDegrees: 0, color: catalogItem.color, createdAt: new Date().toISOString() }];
-        setFurniture(next);
+        pushUndo();
+        const next = [...furnitureRef.current, { id: `furniture-${Date.now().toString(36)}-${furnitureRef.current.length}`, type: catalogItem.type, name: catalogItem.name, x: point.x, y: point.y, widthMeters: catalogItem.widthMeters, depthMeters: catalogItem.depthMeters, rotationDegrees: 0, color: catalogItem.color, createdAt: new Date().toISOString() }];
+        furnitureRef.current = next; setFurniture(next);
         setSelectedFurnitureId(next[next.length - 1].id);
         void saveProjectFurniture(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ عنصر الأثاث."));
       }
@@ -201,9 +226,11 @@ export default function StudioScreen() {
       if (nearestFurniture && nearestFurniture.distance <= Math.max(nearestFurniture.item.widthMeters, nearestFurniture.item.depthMeters) / 2 + 0.25) {
         setSelectedFurnitureId(nearestFurniture.item.id);
         setSelectedWallId(null);
+        furnitureDragRef.current = { id: nearestFurniture.item.id, originX: nearestFurniture.item.x, originY: nearestFurniture.item.y, before: getEditorSnapshot(), moved: false };
         return;
       }
       setSelectedFurnitureId(null);
+      furnitureDragRef.current = null;
       const nearestDimension = dimensions.map(dimension => {
         const dx = dimension.end.x - dimension.start.x, dy = dimension.end.y - dimension.start.y;
         const length = Math.hypot(dx, dy) || 1;
@@ -246,9 +273,7 @@ export default function StudioScreen() {
         end: point,
       },
     ];
-    undoRef.current = [...undoRef.current.slice(-49), wallsRef.current];
-    redoRef.current = [];
-    setUndoStack(undoRef.current); setRedoStack([]);
+    pushUndo();
     wallsRef.current = nextWalls;
     setWalls(nextWalls);
     setPendingPoint(null);
@@ -257,24 +282,46 @@ export default function StudioScreen() {
 
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: () => false,
-    onPanResponderGrant: (event) => addPoint(event),
-  }), [addPoint]);
+    onMoveShouldSetPanResponder: (_event, gesture) => mode === "select" && Math.hypot(gesture.dx, gesture.dy) > 3,
+    onPanResponderGrant: (event) => { furnitureDragRef.current = null; addPoint(event); },
+    onPanResponderMove: (_event, gesture) => {
+      const drag = furnitureDragRef.current;
+      if (!drag || mode !== "select") return;
+      const metersPerPixelX = (VIEW_WIDTH / zoom / canvasSize.width) / PIXELS_PER_METER;
+      const metersPerPixelY = (VIEW_HEIGHT / zoom / canvasSize.height) / PIXELS_PER_METER;
+      const nextX = snapToGrid(drag.originX + gesture.dx * metersPerPixelX);
+      const nextY = snapToGrid(drag.originY + gesture.dy * metersPerPixelY);
+      drag.moved = drag.moved || Math.hypot(nextX - drag.originX, nextY - drag.originY) >= GRID_STEP_METERS;
+      const next = furnitureRef.current.map(item => item.id === drag.id ? { ...item, x: nextX, y: nextY } : item);
+      furnitureRef.current = next; setFurniture(next);
+    },
+    onPanResponderRelease: () => {
+      const drag = furnitureDragRef.current;
+      if (drag?.moved) {
+        pushUndo(drag.before);
+        void saveProjectFurniture(activeProjectId, activeFloorId, furnitureRef.current).catch(() => setError("تعذّر حفظ موضع الأثاث."));
+      }
+      furnitureDragRef.current = null;
+    },
+    onPanResponderTerminate: () => { furnitureDragRef.current = null; },
+  }), [activeFloorId, activeProjectId, addPoint, canvasSize.height, canvasSize.width, mode, zoom]);
 
   const selectedWall = walls.find((wall) => wall.id === selectedWallId) ?? null;
   const selectedFurniture = furniture.find(item => item.id === selectedFurnitureId) ?? null;
   const selectedDimension = dimensions.find(item => item.id === selectedDimensionId) ?? null;
   const updateFurniture = (updater: (item: FurnitureElement) => FurnitureElement | null) => {
     if (!selectedFurnitureId) return;
-    const next = furniture.map(item => item.id === selectedFurnitureId ? updater(item) : item).filter((item): item is FurnitureElement => item !== null);
-    setFurniture(next);
+    pushUndo();
+    const next = furnitureRef.current.map(item => item.id === selectedFurnitureId ? updater(item) : item).filter((item): item is FurnitureElement => item !== null);
+    furnitureRef.current = next; setFurniture(next);
     void saveProjectFurniture(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ تعديل الأثاث."));
   };
 
   const updateDimension = (updater: (dimension: PlanDimension) => PlanDimension | null) => {
     if (!selectedDimensionId) return;
-    const next = dimensions.map(item => item.id === selectedDimensionId ? updater(item) : item).filter((item): item is PlanDimension => item !== null);
-    setDimensions(next);
+    pushUndo();
+    const next = dimensionsRef.current.map(item => item.id === selectedDimensionId ? updater(item) : item).filter((item): item is PlanDimension => item !== null);
+    dimensionsRef.current = next; setDimensions(next);
     if (!next.some(item => item.id === selectedDimensionId)) setSelectedDimensionId(null);
     void saveProjectDimensions(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ تعديل البُعد الهندسي."));
   };
@@ -301,9 +348,7 @@ export default function StudioScreen() {
     const nextWalls = wallsRef.current.map((wall) => wall.id === selectedWall.id
       ? { ...wall, end: { x: selectedWall.start.x + dx * scale, y: selectedWall.start.y + dy * scale } }
       : wall);
-    undoRef.current = [...undoRef.current.slice(-49), wallsRef.current];
-    redoRef.current = [];
-    setUndoStack(undoRef.current); setRedoStack([]);
+    pushUndo();
     wallsRef.current = nextWalls;
     setWalls(nextWalls);
     setError("");
@@ -315,23 +360,37 @@ export default function StudioScreen() {
     setCanvasSize({ width: Math.max(width, 1), height: Math.max(height, 1) });
   };
 
+  const restoreEditorSnapshot = async (snapshot: EditorSnapshot) => {
+    wallsRef.current = snapshot.walls; furnitureRef.current = snapshot.furniture; dimensionsRef.current = snapshot.dimensions; openingsRef.current = snapshot.openings;
+    setWalls(snapshot.walls); setFurniture(snapshot.furniture); setDimensions(snapshot.dimensions); setOpenings(snapshot.openings);
+    setPendingPoint(null); setDimensionStart(null); setSelectedFurnitureId(null); setSelectedDimensionId(null); setSelectedWallId(null);
+    setSaving(true);
+    try {
+      await Promise.all([
+        saveProjectDrawing(activeProjectId, snapshot.walls, activeFloorId),
+        saveProjectFurniture(activeProjectId, activeFloorId, snapshot.furniture),
+        saveProjectDimensions(activeProjectId, activeFloorId, snapshot.dimensions),
+        saveProjectOpenings(activeProjectId, snapshot.openings, activeFloorId),
+      ]);
+      setError("");
+    } catch { setError("تعذّر حفظ حالة التراجع أو الإعادة."); }
+    finally { setSaving(false); }
+  };
   const undo = () => {
     if (!undoRef.current.length || saving) return;
     const previous = undoRef.current[undoRef.current.length - 1];
-    redoRef.current = [...redoRef.current, wallsRef.current];
+    redoRef.current = [...redoRef.current, getEditorSnapshot()].slice(-50);
     undoRef.current = undoRef.current.slice(0, -1);
     setUndoStack(undoRef.current); setRedoStack(redoRef.current);
-    wallsRef.current = previous; setWalls(previous); setPendingPoint(null);
-    void persistWalls(previous);
+    void restoreEditorSnapshot(previous);
   };
   const redo = () => {
     if (!redoRef.current.length || saving) return;
     const next = redoRef.current[redoRef.current.length - 1];
-    undoRef.current = [...undoRef.current, wallsRef.current].slice(-50);
+    undoRef.current = [...undoRef.current, getEditorSnapshot()].slice(-50);
     redoRef.current = redoRef.current.slice(0, -1);
     setUndoStack(undoRef.current); setRedoStack(redoRef.current);
-    wallsRef.current = next; setWalls(next); setPendingPoint(null);
-    void persistWalls(next);
+    void restoreEditorSnapshot(next);
   };
   const toggleLayer = (layer: DrawingLayerId) => {
     const next = { ...layers, [layer]: !layers[layer] };
