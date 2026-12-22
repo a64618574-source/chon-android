@@ -7,8 +7,12 @@ type Pair = { x: number; y: number };
 const pair = (x: number, y: number): Pair => ({ x, y });
 const line = (a: Pair, b: Pair, layer: string) =>
   `0\nLINE\n8\n${layer}\n10\n${a.x.toFixed(4)}\n20\n${(-a.y).toFixed(4)}\n30\n0\n11\n${b.x.toFixed(4)}\n21\n${(-b.y).toFixed(4)}\n31\n0\n`;
+const escapeDxfText = (value: string) => Array.from(value.replace(/[\r\n]/g, " ")).map(character => {
+  const code = character.codePointAt(0) ?? 32;
+  return code >= 32 && code <= 126 ? character : `\\U+${code.toString(16).toUpperCase().padStart(4, "0")}`;
+}).join("");
 const text = (at: Pair, value: string, height: number, layer: string) =>
-  `0\nTEXT\n8\n${layer}\n10\n${at.x.toFixed(4)}\n20\n${(-at.y).toFixed(4)}\n30\n0\n40\n${height.toFixed(3)}\n1\n${value.replace(/[\r\n]/g, " ").replace(/[^\x20-\x7E]/g, "?")}\n`;
+  `0\nTEXT\n8\n${layer}\n10\n${at.x.toFixed(4)}\n20\n${(-at.y).toFixed(4)}\n30\n0\n40\n${height.toFixed(3)}\n1\n${escapeDxfText(value)}\n`;
 
 function rotatedCorners(item: FurnitureElement): Pair[] {
   const angle = item.rotationDegrees * Math.PI / 180;
@@ -60,9 +64,10 @@ export function buildPlanDxf(input: {
     entities.push(text(pair((a.x + b.x) / 2, (a.y + b.y) / 2), dimension.label, 0.12, "DIMENSIONS"));
   }
   const layers = ["WALLS", "DOORS", "WINDOWS", "FURNITURE", "DIMENSIONS"];
-  const table = `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${layers.length}\n` +
+  const linetypes = `0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0\n0\nENDTAB\n`;
+  const table = `0\nSECTION\n2\nTABLES\n` + linetypes + `0\nTABLE\n2\nLAYER\n70\n${layers.length}\n` +
     layers.map(name => `0\nLAYER\n2\n${name}\n70\n0\n62\n7\n6\nCONTINUOUS\n`).join("") +
     "0\nENDTAB\n0\nENDSEC\n";
-  const header = `0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n6\n9\n$DWGNAME\n1\n${(input.drawingName || "ARCHON_PLAN").replace(/[^A-Za-z0-9_-]/g, "_")}\n0\nENDSEC\n`;
+  const header = `0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n9\n$INSUNITS\n70\n6\n9\n$DWGNAME\n1\n${(input.drawingName || "ARCHON_PLAN").replace(/[^A-Za-z0-9_-]/g, "_")}\n0\nENDSEC\n`;
   return header + table + "0\nSECTION\n2\nENTITIES\n" + entities.join("") + "0\nENDSEC\n0\nEOF\n";
 }
