@@ -245,6 +245,59 @@ export async function updateProjectSystemRoute(
   return next;
 }
 
+export type UtilityPlanIssue = {
+  code: "missing-endpoint" | "wrong-system" | "invalid-geometry" | "endpoint-drift" | "duplicate-route";
+  routeId: string;
+  message: string;
+};
+
+export type UtilityPlanAudit = {
+  elementCounts: Record<SystemElementKind, number>;
+  routeCounts: Record<UtilityRouteKind, number>;
+  totalRouteLengthMeters: Record<UtilitySystem, number>;
+  issues: UtilityPlanIssue[];
+};
+
+export function analyzeUtilityPlan(elements: PlanSystemElement[], routes: PlanSystemRoute[]): UtilityPlanAudit {
+  const elementKinds: SystemElementKind[] = ["light", "outlet", "switch", "distribution-board", "sink", "toilet", "shower", "floor-drain", "water-heater"];
+  const routeKinds: UtilityRouteKind[] = ["power", "lighting", "cold-water", "hot-water", "drainage"];
+  const elementCounts = Object.fromEntries(elementKinds.map(kind => [kind, elements.filter(item => item.kind === kind).length])) as Record<SystemElementKind, number>;
+  const routeCounts = Object.fromEntries(routeKinds.map(kind => [kind, routes.filter(route => route.kind === kind).length])) as Record<UtilityRouteKind, number>;
+  const totalRouteLengthMeters: Record<UtilitySystem, number> = { electrical: 0, plumbing: 0 };
+  const issues: UtilityPlanIssue[] = [];
+  const byId = new Map(elements.map(item => [item.id, item]));
+  const signatures = new Map<string, string>();
+
+  for (const route of routes) {
+    totalRouteLengthMeters[route.system] += calculateRouteLength(route.points);
+    const from = byId.get(route.fromElementId);
+    const to = byId.get(route.toElementId);
+    if (!from || !to) {
+      issues.push({ code: "missing-endpoint", routeId: route.id, message: "المسار مرتبط بعنصر غير موجود." });
+      continue;
+    }
+    if (from.system !== route.system || to.system !== route.system || routeKindSystem(route.kind) !== route.system) {
+      issues.push({ code: "wrong-system", routeId: route.id, message: "نوع المسار أو نقاطه لا تتوافق مع النظام." });
+      continue;
+    }
+    if (route.points.length < 2 || route.points.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y)) || calculateRouteLength(route.points) <= 0) {
+      issues.push({ code: "invalid-geometry", routeId: route.id, message: "هندسة المسار غير صالحة أو طوله يساوي صفرًا." });
+      continue;
+    }
+    const first = route.points[0];
+    const last = route.points[route.points.length - 1];
+    if (Math.hypot(first.x - from.x, first.y - from.y) > 0.05 || Math.hypot(last.x - to.x, last.y - to.y) > 0.05) {
+      issues.push({ code: "endpoint-drift", routeId: route.id, message: "بداية المسار أو نهايته لا تطابق موقع عنصر النظام." });
+    }
+    const pair = [route.fromElementId, route.toElementId].sort().join("|");
+    const signature = `${route.system}|${route.kind}|${pair}|${route.points.length}`;
+    const previous = signatures.get(signature);
+    if (previous) issues.push({ code: "duplicate-route", routeId: route.id, message: `قد يكون المسار مكررًا للمسار ${previous}.` });
+    else signatures.set(signature, route.id);
+  }
+  return { elementCounts, routeCounts, totalRouteLengthMeters, issues };
+}
+
 export async function removeProjectSystemRoute(projectId: string, floorId: string, id: string): Promise<PlanSystemRoute[]> {
   const current = await getProjectSystemRoutes(projectId, floorId);
   const next = current.filter(route => route.id !== id);
