@@ -77,7 +77,10 @@ export default function SystemsScreen() {
         if (!alive) return;
         setProject(projects.find(item => item.id === activeProjectId) ?? null);
         setFloors(projectFloors);
-        setElements(saved);\n        setRoutes(savedRoutes);\n        setRouteFrom(current => saved.some(item => item.id === current && item.system === system) ? current : (saved.find(item => item.system === system)?.id ?? ""));\n        setRouteTo(current => saved.some(item => item.id === current && item.system === system && item.id !== routeFrom) ? current : (saved.find(item => item.system === system && item.id !== routeFrom)?.id ?? ""));
+        setElements(saved);
+        setRoutes(savedRoutes);
+        setRouteFrom(current => saved.some(item => item.id === current && item.system === system) ? current : (saved.find(item => item.system === system)?.id ?? ""));
+        setRouteTo(current => saved.some(item => item.id === current && item.system === system && item.id !== routeFrom) ? current : (saved.find(item => item.system === system && item.id !== routeFrom)?.id ?? ""));
         if (!projectFloors.some(item => item.id === activeFloorId)) setActiveFloorId(projectFloors[0]?.id ?? "ground");
       } catch (cause) {
         if (alive) setError(cause instanceof Error ? cause.message : "تعذّر تحميل بيانات الأنظمة.");
