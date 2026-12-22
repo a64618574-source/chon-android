@@ -33,12 +33,14 @@ export default function ExportScreen() {
           getProjectOpenings(activeProjectId, activeFloorId),
           getProjectFurniture(activeProjectId, activeFloorId),
           getProjectDimensions(activeProjectId, activeFloorId),
+          getProjectSystems(activeProjectId, activeFloorId),
         ]);
         const output = buildPlanDxf({
           walls: drawing.walls,
           openings,
           furniture,
           dimensions,
+          systems,
           drawingName: `ARCHON_${activeFloorId}`,
         });
         const pdfOutput = buildPlanPdf({ walls: drawing.walls, openings, furniture, dimensions, systems, projectName: `ARCHON ${activeProjectId}`, floorName: activeFloorId });
