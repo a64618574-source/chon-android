@@ -77,9 +77,49 @@ export async function addProjectSystemElement(
   return next;
 }
 
+export function syncRoutesWithElementUpdate(
+  routes: PlanSystemRoute[],
+  elementId: string,
+  updatedElement: Pick<PlanSystemElement, "x" | "y" | "system">,
+): PlanSystemRoute[] {
+  return routes.map(route => {
+    if (route.system !== updatedElement.system) return route;
+    const points = route.points.map(point => ({ ...point }));
+    if (route.fromElementId === elementId) points[0] = { x: updatedElement.x, y: updatedElement.y };
+    if (route.toElementId === elementId) points[points.length - 1] = { x: updatedElement.x, y: updatedElement.y };
+    return { ...route, points };
+  });
+}
+
+export function removeRoutesForElement(routes: PlanSystemRoute[], elementId: string): PlanSystemRoute[] {
+  return routes.filter(route => route.fromElementId !== elementId && route.toElementId !== elementId);
+}
+
+export async function updateProjectSystemElement(
+  projectId: string,
+  floorId: string,
+  id: string,
+  updates: Omit<PlanSystemElement, "id" | "createdAt">,
+): Promise<PlanSystemElement[]> {
+  const current = await getProjectSystems(projectId, floorId);
+  const existing = current.find(item => item.id === id);
+  if (!existing) throw new Error("العنصر المطلوب تعديله غير موجود.");
+  const issue = validateSystemElement(updates);
+  if (issue) throw new Error(issue);
+  if (updates.system !== existing.system) throw new Error("لا يمكن نقل العنصر إلى نظام مختلف أثناء التعديل.");
+  const next = current.map(item => item.id === id ? { ...item, ...updates } : item);
+  const routes = await getProjectSystemRoutes(projectId, floorId);
+  const syncedRoutes = syncRoutesWithElementUpdate(routes, id, updates);
+  await saveProjectSystems(projectId, next, floorId);
+  await saveProjectSystemRoutes(projectId, syncedRoutes, floorId);
+  return next;
+}
+
 export async function removeProjectSystemElement(projectId: string, floorId: string, id: string): Promise<PlanSystemElement[]> {
   const current = await getProjectSystems(projectId, floorId);
   const next = current.filter(item => item.id !== id);
+  const routes = await getProjectSystemRoutes(projectId, floorId);
+  await saveProjectSystemRoutes(projectId, removeRoutesForElement(routes, id), floorId);
   await saveProjectSystems(projectId, next, floorId);
   return next;
 }
@@ -178,6 +218,29 @@ export async function addProjectSystemRoute(
     ...route, id: `route-${Date.now().toString(36)}-${current.length}`,
     createdAt: new Date().toISOString(),
   }];
+  await saveProjectSystemRoutes(projectId, next, floorId);
+  return next;
+}
+
+export async function updateProjectSystemRoute(
+  projectId: string,
+  floorId: string,
+  id: string,
+  input: Omit<PlanSystemRoute, "id" | "createdAt" | "points"> & { waypoints?: RoutePoint[] },
+): Promise<PlanSystemRoute[]> {
+  const elements = await getProjectSystems(projectId, floorId);
+  const from = elements.find(item => item.id === input.fromElementId);
+  const to = elements.find(item => item.id === input.toElementId);
+  if (!from || !to || from.system !== input.system || to.system !== input.system) {
+    throw new Error("اختر نقطتي بداية ونهاية موجودتين ومن نفس النظام.");
+  }
+  const current = await getProjectSystemRoutes(projectId, floorId);
+  if (!current.some(route => route.id === id)) throw new Error("المسار المطلوب تعديله غير موجود.");
+  const points = [{ x: from.x, y: from.y }, ...(input.waypoints ?? []), { x: to.x, y: to.y }];
+  const candidate = { ...input, points };
+  const issue = validateSystemRoute(candidate);
+  if (issue) throw new Error(issue);
+  const next = current.map(route => route.id === id ? { ...route, ...candidate } : route);
   await saveProjectSystemRoutes(projectId, next, floorId);
   return next;
 }
