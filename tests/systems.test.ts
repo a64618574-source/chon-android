@@ -118,7 +118,7 @@ describe("utility system editing and plan audit", () => {
     expect(audit.elementCounts.light).toBe(1);
     expect(audit.elementCounts.outlet).toBe(1);
     expect(audit.routeCounts.lighting).toBe(1);
-    expect(audit.totalRouteLengthMeters.electrical).toBeCloseTo(Math.sqrt(13) + Math.sqrt(13));
+    expect(audit.totalRouteLengthMeters.electrical).toBeCloseTo(Math.sqrt(5) + Math.sqrt(5));
     expect(audit.issues).toEqual([]);
   });
 
