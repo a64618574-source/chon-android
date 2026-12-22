@@ -30,7 +30,7 @@ describe("buildModel3D", () => {
     const model = buildModel3D({ walls: [wall], openings: [], furniture: [] });
     expect(model.wallHeightMeters).toBe(2.8);
     expect(model.wallThicknessMeters).toBe(0.15);
-    expect(model.faces.length).toBe(6);
+    expect(model.faces.length).toBe(7);
     expect(model.bounds.maxZ).toBe(2.8);
   });
 
@@ -45,7 +45,7 @@ describe("buildModel3D", () => {
     const model = buildModel3D({
       walls: [], openings: [], furniture: [sofa], floorElevationMeters: 3.2,
     });
-    expect(model.faces).toHaveLength(6);
+    expect(model.faces).toHaveLength(7);
     expect(model.bounds.minZ).toBe(3.2);
     expect(model.bounds.maxZ).toBeCloseTo(4.02);
   });
@@ -59,6 +59,16 @@ describe("buildModel3D", () => {
     expect(model.wallHeightMeters).toBe(3.4);
     expect(model.wallThicknessMeters).toBe(0.24);
     expect(model.bounds.maxZ).toBe(3.4);
+  });
+
+  it("adds a floor slab around the generated model at the floor elevation", () => {
+    const model = buildModel3D({ walls: [wall], openings: [], furniture: [], floorElevationMeters: 1.5 });
+    const floor = model.faces.find(face => face.kind === "floor");
+    expect(floor).toBeDefined();
+    expect(floor?.points).toHaveLength(4);
+    expect(floor?.points.every(point => point.z === 1.49)).toBe(true);
+    expect(model.bounds.minX).toBeCloseTo(-0.425);
+    expect(model.bounds.maxX).toBeCloseTo(4.425);
   });
 
   it("clamps preview wall dimensions to supported bounds", () => {
