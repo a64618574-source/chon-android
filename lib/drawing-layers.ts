@@ -1,10 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const PREFIX = "@archon/layers/v1/";
-export type DrawingLayerId = "walls" | "doors" | "windows" | "dimensions" | "grid";
+export type DrawingLayerId = "walls" | "doors" | "windows" | "furniture" | "dimensions" | "grid";
 export type DrawingLayerSettings = Record<DrawingLayerId, boolean>;
 export const DEFAULT_DRAWING_LAYERS: DrawingLayerSettings = {
-  walls: true, doors: true, windows: true, dimensions: true, grid: true,
+  walls: true, doors: true, windows: true, furniture: true, dimensions: true, grid: true,
 };
 function key(projectId: string, floorId: string) { return `${PREFIX}${projectId}/${floorId}`; }
 export async function getDrawingLayers(projectId: string, floorId: string): Promise<DrawingLayerSettings> {
