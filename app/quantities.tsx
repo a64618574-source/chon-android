@@ -121,7 +121,7 @@ export default function QuantitiesScreen() {
       <View className="mb-4 rounded-2xl border border-[#f59e7244] bg-[#f59e7210] p-4">
         <Text className="text-xs leading-5 text-[#f0b58f]">الحصر تقديري: تُخصم مساحة كل باب ونافذة من مجموع مساحة الجدران باستخدام الارتفاع الذي أدخلته. لا يشمل سماكات الجدران أو الهدر أو اللياسة من الجهتين أو بنود الخرسانة والكهرباء والصحي. تأكد أن ارتفاعات الفتحات لا تتجاوز ارتفاع الجدار وأن كل فتحة محسوبة على جدارها الصحيح.</Text>
       </View>
-      <ActionButton icon="door-open" onPress={() => selectedId ? router.push({ pathname: "/openings", params: { projectId: selectedId } }) : router.push("/projects")}>{selectedId ? "إدارة الأبواب والنوافذ" : "إنشاء مشروع"}</ActionButton>
+      <ActionButton icon="grid-outline" onPress={() => selectedId ? router.push({ pathname: "/openings", params: { projectId: selectedId } }) : router.push("/projects")}>{selectedId ? "إدارة الأبواب والنوافذ" : "إنشاء مشروع"}</ActionButton>
       <View className="mt-3">
         <ActionButton icon="create-outline" onPress={() => selectedId ? router.push({ pathname: "/studio", params: { projectId: selectedId, mode: "2d" } }) : router.push("/projects")}>{selectedId ? "العودة إلى محرر المشروع" : "إنشاء مشروع"}</ActionButton>
       </View>
