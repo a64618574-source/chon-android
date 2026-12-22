@@ -351,7 +351,7 @@ export default function StudioScreen() {
             <Text className="text-xs font-bold text-[#eef2f7]">رسم جدار</Text>
           </Pressable>
           <Pressable onPress={() => { setMode("select"); setPendingPoint(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "select" ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#162235]"}`}>
-            <Ionicons name="cursor-outline" size={16} color={mode === "select" ? "#35d0e6" : COLORS.text} />
+            <Ionicons name="scan-outline" size={16} color={mode === "select" ? "#35d0e6" : COLORS.text} />
             <Text className="text-xs font-bold text-[#eef2f7]">تحديد جدار</Text>
           </Pressable>
         </View>
@@ -396,6 +396,10 @@ export default function StudioScreen() {
         <Pressable onPress={() => router.push({ pathname: "/openings", params: { projectId: activeProjectId } })} className="mb-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#e8b04b66] bg-[#e8b04b18] p-3">
           <Ionicons name="grid-outline" size={17} color={COLORS.gold} />
           <Text className="text-xs font-bold text-[#e8b04b]">إضافة الأبواب والنوافذ</Text>
+        </Pressable>
+        <Pressable onPress={() => router.push({ pathname: "/rooms", params: { projectId: activeProjectId } })} className="mb-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#35d0e655] bg-[#35d0e611] p-3">
+          <Ionicons name="home-outline" size={17} color={COLORS.cyan} />
+          <Text className="text-xs font-bold text-[#35d0e6]">إدارة الغرف ومساحاتها</Text>
         </Pressable>
         <View className="rounded-xl border border-[#35d0e633] bg-[#10202a] px-3 py-2">
           <Text className="text-center text-xs leading-5 text-[#9ecbd2]">{mode === "draw" ? "طريقة الرسم: اضغط نقطة البداية ثم نقطة النهاية. الالتقاط تلقائي كل 25 سم." : "وضع التحديد: اختر جدارًا من المخطط ثم أدخل طوله الجديد بالمتر."} الأبعاد محفوظة بالمتر.</Text>
