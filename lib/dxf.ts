@@ -2,7 +2,7 @@ import type { WallSegment } from "@/lib/drawings";
 import type { WallOpening } from "@/lib/openings";
 import type { FurnitureElement } from "@/lib/furniture";
 import type { PlanDimension } from "@/lib/dimensions";
-import type { PlanSystemElement } from "@/lib/systems";
+import type { PlanSystemElement, PlanSystemRoute } from "@/lib/systems";
 import { splitWallsAtOpenings } from "./opening-geometry";
 
 type Pair = { x: number; y: number };
@@ -32,6 +32,7 @@ export function buildPlanDxf(input: {
   dimensions: PlanDimension[];
   drawingName?: string;
   systems?: PlanSystemElement[];
+  systemRoutes?: PlanSystemRoute[];
 }): string {
   const entities: string[] = [];
   for (const wall of splitWallsAtOpenings(input.walls, input.openings)) entities.push(line(pair(wall.start.x, wall.start.y), pair(wall.end.x, wall.end.y), "WALLS"));
@@ -71,7 +72,19 @@ export function buildPlanDxf(input: {
     entities.push(`0\nCIRCLE\n8\n${layer}\n10\n${item.x.toFixed(4)}\n20\n${(-item.y).toFixed(4)}\n30\n0\n40\n0.08\n`);
     entities.push(text(pair(item.x + 0.12, item.y), item.label || item.kind.toUpperCase(), 0.10, layer));
   }
-  const layers = ["WALLS", "DOORS", "WINDOWS", "FURNITURE", "DIMENSIONS", "ELECTRICAL", "PLUMBING"];
+  for (const route of input.systemRoutes ?? []) {
+    const layer = route.system === "electrical" ? "ELECTRICAL_ROUTES" : "PLUMBING_ROUTES";
+    for (let index = 1; index < route.points.length; index++) {
+      entities.push(line(pair(route.points[index - 1].x, route.points[index - 1].y), pair(route.points[index].x, route.points[index].y), layer));
+    }
+    for (const point of route.points.slice(1, -1)) {
+      entities.push(`0\\nCIRCLE\\n8\\n${layer}\\n10\\n${point.x.toFixed(4)}\\n20\\n${(-point.y).toFixed(4)}\\n30\\n0\\n40\\n0.045\\n`);
+    }
+    const routeLength = route.points.slice(1).reduce((sum, point, index) => sum + Math.hypot(point.x - route.points[index].x, point.y - route.points[index].y), 0);
+    const middle = route.points[Math.floor(route.points.length / 2)];
+    entities.push(text(pair(middle.x, middle.y), `${route.label || route.kind} ${routeLength.toFixed(2)}m`, 0.10, layer));
+  }
+  const layers = ["WALLS", "DOORS", "WINDOWS", "FURNITURE", "DIMENSIONS", "ELECTRICAL", "PLUMBING", "ELECTRICAL_ROUTES", "PLUMBING_ROUTES"];
   const linetypes = `0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0\n0\nENDTAB\n`;
   const table = `0\nSECTION\n2\nTABLES\n` + linetypes + `0\nTABLE\n2\nLAYER\n70\n${layers.length}\n` +
     layers.map(name => `0\nLAYER\n2\n${name}\n70\n0\n62\n7\n6\nCONTINUOUS\n`).join("") +
