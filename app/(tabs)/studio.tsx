@@ -21,7 +21,7 @@ import {
   type DrawingPoint,
   type WallSegment,
 } from "@/lib/drawings";
-import { getProjectOpenings, type WallOpening } from "@/lib/openings";
+import { getProjectOpenings, saveProjectOpenings, type WallOpening } from "@/lib/openings";
 
 const VIEW_WIDTH = 1000;
 const VIEW_HEIGHT = 700;
@@ -102,8 +102,20 @@ export default function StudioScreen() {
     if (!activeProjectId) return;
     setSaving(true);
     try {
-      await saveProjectDrawing(activeProjectId, nextWalls);
-      setError("");
+      const currentOpenings = await getProjectOpenings(activeProjectId);
+      const lengths = new Map(nextWalls.map((wall) => [wall.id, wallLength(wall)]));
+      const validOpenings = currentOpenings.filter((opening) => {
+        const length = lengths.get(opening.wallId);
+        return length !== undefined && opening.offsetMeters + opening.widthMeters <= length + 0.0001;
+      });
+      await Promise.all([
+        saveProjectDrawing(activeProjectId, nextWalls),
+        saveProjectOpenings(activeProjectId, validOpenings),
+      ]);
+      setOpenings(validOpenings);
+      setError(validOpenings.length < currentOpenings.length
+        ? "تم حذف فتحات خرجت عن حدود الجدار بعد تعديل المخطط."
+        : "");
     } catch {
       setError("تعذّر حفظ التعديل. تحقق من مساحة التخزين ثم حاول مجددًا.");
     } finally {
