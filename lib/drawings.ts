@@ -55,7 +55,6 @@ export type DetectedRoom = {
 export function findClosedRooms(walls: WallSegment[]): DetectedRoom[] {
   const points = new Map<string, DrawingPoint>();
   const adjacency = new Map<string, Set<string>>();
-  const edgeSet = new Set<string>();
 
   const keyOf = (point: DrawingPoint) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`;
   for (const wall of walls) {
@@ -68,7 +67,6 @@ export function findClosedRooms(walls: WallSegment[]): DetectedRoom[] {
     if (!adjacency.has(b)) adjacency.set(b, new Set());
     adjacency.get(a)!.add(b);
     adjacency.get(b)!.add(a);
-    edgeSet.add(a < b ? `${a}|${b}` : `${b}|${a}`);
   }
 
   const visited = new Set<string>();
