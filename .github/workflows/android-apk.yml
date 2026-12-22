@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main, fix/android-js-bundle]
+  pull_request:
+    branches: [main]
 
 jobs:
   build-apk:
