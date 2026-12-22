@@ -110,6 +110,10 @@ export async function updateProjectSystemElement(
   const next = current.map(item => item.id === id ? { ...item, ...updates } : item);
   const routes = await getProjectSystemRoutes(projectId, floorId);
   const syncedRoutes = syncRoutesWithElementUpdate(routes, id, updates);
+  for (const route of syncedRoutes) {
+    const routeIssue = validateSystemRoute(route);
+    if (routeIssue) throw new Error(routeIssue);
+  }
   await saveProjectSystems(projectId, next, floorId);
   await saveProjectSystemRoutes(projectId, syncedRoutes, floorId);
   return next;
@@ -189,6 +193,11 @@ export async function saveProjectSystemRoutes(projectId: string, routes: PlanSys
     const to = byId.get(route.toElementId);
     if (!from || !to || from.system !== route.system || to.system !== route.system) {
       throw new Error("نقطتا المسار يجب أن تكونا موجودتين ومن نفس النظام في الطابق نفسه.");
+    }
+    const first = route.points[0];
+    const last = route.points[route.points.length - 1];
+    if (!first || !last || Math.hypot(first.x - from.x, first.y - from.y) > 0.05 || Math.hypot(last.x - to.x, last.y - to.y) > 0.05) {
+      throw new Error("بداية المسار ونهايته يجب أن تتطابقا مع موقعي العنصرين المرتبطين بهما.");
     }
     if (!route.id || !route.createdAt) throw new Error("بيانات أحد المسارات غير مكتملة.");
   }
