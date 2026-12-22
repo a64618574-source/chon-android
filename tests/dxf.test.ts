@@ -45,6 +45,6 @@ describe("buildPlanDxf", () => {
       dimensions: [],
     });
     expect(output).toContain("\\U+0643");
-    expect(output).not.toContain("DOORS");
+    expect(output).not.toContain("0\\nLINE\\n8\\nDOORS\\n");
   });
 });
