@@ -26,7 +26,7 @@ describe("buildPlanPdf", () => {
     const startXref = Number(output.match(/startxref\n(\d+)/)?.[1]);
     expect(output.slice(startXref, startXref + 4)).toBe("xref");
     const objectOffset = Number(output.match(/xref\n0 6\n[0-9]{10} 65535 f \n([0-9]{10})/)?.[1]);
-    expect(output.slice(objectOffset, objectOffset + 8)).toBe("1 0 obj");
+    expect(output.slice(objectOffset, objectOffset + 8)).toBe("1 0 obj\n");
   });
 
   it("includes drawing metadata and vector path commands", () => {
