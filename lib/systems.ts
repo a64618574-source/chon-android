@@ -289,8 +289,9 @@ export function analyzeUtilityPlan(elements: PlanSystemElement[], routes: PlanSy
     if (Math.hypot(first.x - from.x, first.y - from.y) > 0.05 || Math.hypot(last.x - to.x, last.y - to.y) > 0.05) {
       issues.push({ code: "endpoint-drift", routeId: route.id, message: "بداية المسار أو نهايته لا تطابق موقع عنصر النظام." });
     }
-    const pair = [route.fromElementId, route.toElementId].sort().join("|");
-    const signature = `${route.system}|${route.kind}|${pair}|${route.points.length}`;
+    const forward = route.points.map(point => `${point.x.toFixed(3)},${point.y.toFixed(3)}`).join(";");
+    const reverse = [...route.points].reverse().map(point => `${point.x.toFixed(3)},${point.y.toFixed(3)}`).join(";");
+    const signature = `${route.system}|${route.kind}|${forward < reverse ? forward : reverse}`;
     const previous = signatures.get(signature);
     if (previous) issues.push({ code: "duplicate-route", routeId: route.id, message: `قد يكون المسار مكررًا للمسار ${previous}.` });
     else signatures.set(signature, route.id);
