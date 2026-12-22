@@ -78,7 +78,7 @@ export function buildPlanDxf(input: {
       entities.push(line(pair(route.points[index - 1].x, route.points[index - 1].y), pair(route.points[index].x, route.points[index].y), layer));
     }
     for (const point of route.points.slice(1, -1)) {
-      entities.push(`0\\nCIRCLE\\n8\\n${layer}\\n10\\n${point.x.toFixed(4)}\\n20\\n${(-point.y).toFixed(4)}\\n30\\n0\\n40\\n0.045\\n`);
+      entities.push(`0\nCIRCLE\n8\n${layer}\n10\n${point.x.toFixed(4)}\n20\n${(-point.y).toFixed(4)}\n30\n0\n40\n0.045\n`);
     }
     const routeLength = route.points.slice(1).reduce((sum, point, index) => sum + Math.hypot(point.x - route.points[index].x, point.y - route.points[index].y), 0);
     const middle = route.points[Math.floor(route.points.length / 2)];
