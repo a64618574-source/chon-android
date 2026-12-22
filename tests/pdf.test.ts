@@ -18,10 +18,10 @@ describe("buildPlanPdf", () => {
     expect(output).toContain("/MediaBox [0 0 595 842]");
     expect(output).toContain("xref\n0 6");
     expect(output.endsWith("%%EOF\n")).toBe(true);
-    const startXref = Number(output.match(/startxref\\n(\\d+)/)?.[1]);
+    const startXref = Number(output.match(/startxref\n(\d+)/)?.[1]);
     expect(output.slice(startXref, startXref + 4)).toBe("xref");
-    const objectOffset = Number(output.match(/xref\\n0 6\\n[0-9]{10} 65535 f \\n([0-9]{10})/)?.[1]);
-    expect(output.slice(objectOffset, objectOffset + 8)).toBe("1 0 obj");
+    const objectOffset = Number(output.match(/xref\n0 6\n[0-9]{10} 65535 f \n([0-9]{10})/)?.[1]);
+    expect(output.slice(objectOffset, objectOffset + 8)).toBe("1 0 obj\n");
   });
 
   it("includes drawing metadata and vector path commands", () => {
@@ -34,7 +34,7 @@ describe("buildPlanPdf", () => {
 
   it("handles an empty plan and sanitizes non-ASCII metadata", () => {
     const output = buildPlanPdf({ walls: [], openings: [], furniture: [], dimensions: [], projectName: "مشروع" });
-    expect(output).toContain("(     - Floor)");
+    expect(output).toContain("(      - Floor)");
     expect(output).toContain("%%EOF");
   });
 });
