@@ -196,6 +196,7 @@ export default function StudioScreen() {
     }
 
     if (mode === "select") {
+      setSelectedDimensionId(null);
       const nearestFurniture = furniture.map(item => ({ item, distance: Math.hypot(point.x - item.x, point.y - item.y) })).sort((a,b) => a.distance - b.distance)[0];
       if (nearestFurniture && nearestFurniture.distance <= Math.max(nearestFurniture.item.widthMeters, nearestFurniture.item.depthMeters) / 2 + 0.25) {
         setSelectedFurnitureId(nearestFurniture.item.id);
