@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import Svg, { Polygon, Text as SvgText } from "react-native-svg";
+import Svg, { Polygon } from "react-native-svg";
 import { getProjectDrawing } from "@/lib/drawings";
 import { getProjectOpenings } from "@/lib/openings";
 import { getProjectFurniture } from "@/lib/furniture";
@@ -99,10 +99,10 @@ export default function Model3DScreen() {
       </View>
       <View className="mt-3 flex-row items-center gap-2">
         <Pressable onPress={()=>setYaw(value=>value-15)} className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-[#34465d] bg-[#162235] p-3">
-          <Ionicons name="rotate-back" size={17} color="#eef2f7"/><Text className="text-xs font-bold text-[#eef2f7]">دوران يسار</Text>
+          <Ionicons name="chevron-back" size={17} color="#eef2f7"/><Text className="text-xs font-bold text-[#eef2f7]">دوران يسار</Text>
         </Pressable>
         <Pressable onPress={()=>setYaw(value=>value+15)} className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-[#34465d] bg-[#162235] p-3">
-          <Ionicons name="rotate-forward" size={17} color="#eef2f7"/><Text className="text-xs font-bold text-[#eef2f7]">دوران يمين</Text>
+          <Ionicons name="chevron-forward" size={17} color="#eef2f7"/><Text className="text-xs font-bold text-[#eef2f7]">دوران يمين</Text>
         </Pressable>
       </View>
       <View className="mt-3 rounded-xl border border-[#35d0e633] bg-[#10202a] p-3">
