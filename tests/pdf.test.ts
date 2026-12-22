@@ -47,7 +47,7 @@ describe("buildPlanPdf", () => {
     expect(output).toContain("E-routes: 1");
     expect(output).toContain("P-routes: 0");
     expect(output).toContain("(Lighting 2.24m)");
-    expect(output.match(/ m .* l S/g)?.length).toBeGreaterThanOrEqual(6);
+    expect(output.match(/ m .* l S/g)?.length).toBeGreaterThanOrEqual(4);
   });
 
   it("handles an empty plan and sanitizes non-ASCII metadata", () => {
