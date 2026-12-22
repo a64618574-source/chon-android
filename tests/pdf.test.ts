@@ -35,6 +35,7 @@ describe("buildPlanPdf", () => {
     expect(output).toContain("(Walls: 1 | Openings: 1 | Furniture: 1 | Dimensions: 1 | Electrical: 1 | Plumbing: 1)");
     expect(output).toContain(" m ");
     expect(output).toContain(" l S");
+    expect(output.match(/ m .* l S/g)?.length).toBeGreaterThanOrEqual(11);
     expect(output).toContain("(L1)");
     expect(output).toContain("(S1)");
   });

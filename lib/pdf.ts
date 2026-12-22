@@ -3,6 +3,7 @@ import type { WallOpening } from "@/lib/openings";
 import type { FurnitureElement } from "@/lib/furniture";
 import type { PlanDimension } from "@/lib/dimensions";
 import type { PlanSystemElement } from "@/lib/systems";
+import { splitWallsAtOpenings } from "./opening-geometry";
 
 type Point = { x: number; y: number };
 const safeText = (value: string) => value.replace(/[^\x20-\x7E]/g, " ").replace(/[\\()]/g, "\\$&").slice(0, 90);
@@ -36,7 +37,7 @@ export function buildPlanPdf(input: {
     const p1 = map(a), p2 = map(b);
     commands.push(`${p1.x.toFixed(2)} ${p1.y.toFixed(2)} m ${p2.x.toFixed(2)} ${p2.y.toFixed(2)} l S`);
   };
-  for (const wall of input.walls) drawLine(wall.start, wall.end);
+  for (const wall of splitWallsAtOpenings(input.walls, input.openings)) drawLine(wall.start, wall.end);
   for (const opening of input.openings) {
     const wall = input.walls.find(item => item.id === opening.wallId);
     if (!wall) continue;

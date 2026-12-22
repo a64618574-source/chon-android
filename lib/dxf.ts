@@ -3,6 +3,7 @@ import type { WallOpening } from "@/lib/openings";
 import type { FurnitureElement } from "@/lib/furniture";
 import type { PlanDimension } from "@/lib/dimensions";
 import type { PlanSystemElement } from "@/lib/systems";
+import { splitWallsAtOpenings } from "./opening-geometry";
 
 type Pair = { x: number; y: number };
 const pair = (x: number, y: number): Pair => ({ x, y });
@@ -33,7 +34,7 @@ export function buildPlanDxf(input: {
   systems?: PlanSystemElement[];
 }): string {
   const entities: string[] = [];
-  for (const wall of input.walls) entities.push(line(pair(wall.start.x, wall.start.y), pair(wall.end.x, wall.end.y), "WALLS"));
+  for (const wall of splitWallsAtOpenings(input.walls, input.openings)) entities.push(line(pair(wall.start.x, wall.start.y), pair(wall.end.x, wall.end.y), "WALLS"));
   for (const opening of input.openings) {
     const wall = input.walls.find(item => item.id === opening.wallId);
     if (!wall) continue;
