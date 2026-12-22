@@ -103,7 +103,7 @@ export default function RoomsScreen() {
         {!loading && rooms.length === 0 ? (
           <View className="rounded-2xl border border-dashed border-[#34465d] bg-[#111a25] p-5">
             <Text className="text-center text-sm font-bold text-[#eef2f7]">لم يتم اكتشاف غرف مغلقة</Text>
-            <Text className="mt-2 text-center text-xs leading-6 text-[#8b9bb0]">أغلق حدود الغرفة بوصل الجدران لتظهر هنا. الكشف الحالي يدعم الحلقات البسيطة، وليس المخططات المتقاطعة المعقدة.</Text>
+            <Text className="mt-2 text-center text-xs leading-6 text-[#8b9bb0]">أغلق حدود الغرف بوصل الجدران. محرك الكشف يحلل نقاط التقاطع والجدران المشتركة، ويستخرج المساحات المغلقة تلقائيًا.</Text>
             <Pressable onPress={() => router.push({ pathname: "/studio", params: { projectId: activeProjectId, floorId: activeFloorId } })} className="mt-3 rounded-xl bg-[#e8b04b] p-3">
               <Text className="text-center text-xs font-bold text-[#101722]">العودة إلى محرر 2D</Text>
             </Pressable>
