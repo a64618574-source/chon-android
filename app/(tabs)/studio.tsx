@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
   PanResponder,
@@ -66,7 +66,7 @@ export default function StudioScreen() {
     wallsRef.current = walls;
   }, [walls]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let alive = true;
     async function load() {
       if (!activeProjectId) {
@@ -96,7 +96,7 @@ export default function StudioScreen() {
     return () => {
       alive = false;
     };
-  }, [activeProjectId]);
+  }, [activeProjectId]));
 
   const persistWalls = useCallback(async (nextWalls: WallSegment[]) => {
     if (!activeProjectId) return;
