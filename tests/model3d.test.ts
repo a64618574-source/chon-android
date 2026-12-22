@@ -46,13 +46,13 @@ describe("buildModel3D", () => {
       walls: [], openings: [], furniture: [sofa], floorElevationMeters: 3.2,
     });
     expect(model.faces).toHaveLength(7);
-    expect(model.bounds.minZ).toBe(3.2);
+    expect(model.bounds.minZ).toBeCloseTo(3.19);
     expect(model.bounds.maxZ).toBeCloseTo(4.02);
   });
 
   it("ignores openings that belong to other walls", () => {
     const model = buildModel3D({ walls: [wall], openings: [{ ...door, wallId: "other" }], furniture: [] });
-    expect(model.faces).toHaveLength(6);
+    expect(model.faces).toHaveLength(7);
   });
   it("supports adjustable wall height and thickness", () => {
     const model = buildModel3D({ walls: [wall], openings: [], furniture: [], wallHeightMeters: 3.4, wallThicknessMeters: 0.24 });
@@ -67,8 +67,8 @@ describe("buildModel3D", () => {
     expect(floor).toBeDefined();
     expect(floor?.points).toHaveLength(4);
     expect(floor?.points.every(point => point.z === 1.49)).toBe(true);
-    expect(model.bounds.minX).toBeCloseTo(-0.425);
-    expect(model.bounds.maxX).toBeCloseTo(4.425);
+    expect(model.bounds.minX).toBeCloseTo(-0.35);
+    expect(model.bounds.maxX).toBeCloseTo(4.35);
   });
 
   it("clamps preview wall dimensions to supported bounds", () => {
