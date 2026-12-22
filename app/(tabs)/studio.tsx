@@ -551,6 +551,10 @@ export default function StudioScreen() {
           <Ionicons name="home-outline" size={17} color={COLORS.cyan} />
           <Text className="text-xs font-bold text-[#35d0e6]">إدارة الغرف ومساحاتها</Text>
         </Pressable>
+        <Pressable onPress={() => router.push({ pathname: "/3d", params: { projectId: activeProjectId, floorId: activeFloorId } })} className="mb-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#35d0e655] bg-[#10202a] p-3">
+          <Ionicons name="cube-outline" size={17} color={COLORS.cyan} />
+          <Text className="text-xs font-bold text-[#35d0e6]">معاينة ثلاثية الأبعاد</Text>
+        </Pressable>
         <View className="rounded-xl border border-[#35d0e633] bg-[#10202a] px-3 py-2">
           <Text className="text-center text-xs leading-5 text-[#9ecbd2]">{mode === "draw" ? "طريقة الرسم: اضغط نقطة البداية ثم نقطة النهاية. الالتقاط تلقائي كل 25 سم." : mode === "furniture" ? "اختر عنصرًا من المكتبة ثم اضغط على المخطط لإضافته. استخدم وضع التحديد لتدويره وتعديل مقاسه أو حذفه." : mode === "dimension" ? "اضغط نقطتين لإنشاء بُعد يدوي بينهما. القياس بالمتر ويحفظ مع الطابق." : "وضع التحديد: اختر جدارًا أو قطعة أثاث من المخطط لتعديلها."} الأبعاد محفوظة بالمتر.</Text>
         </View>
