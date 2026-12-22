@@ -1,10 +1,30 @@
-import { router } from "expo-router";
+import { useCallback, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, Text, View } from "react-native";
 
 import { ActionButton, BrandHeader, COLORS, FeatureCard, Page, SectionTitle } from "@/components/archon-ui";
+import { getProjects } from "@/lib/projects";
 
 export default function HomeScreen() {
+  const [projectCount, setProjectCount] = useState<number | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getProjects()
+        .then((projects) => {
+          if (active) setProjectCount(projects.length);
+        })
+        .catch(() => {
+          if (active) setProjectCount(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
   return (
     <Page>
       <BrandHeader title="من الفكرة إلى البناء" subtitle="مساحة العمل الهندسية المتصلة" />
@@ -15,7 +35,7 @@ export default function HomeScreen() {
           <View className="flex-1"><Text className="text-xs font-bold text-[#e8b04b]">مساحة العمل الهندسية</Text><Text className="mt-1 text-xl font-bold text-[#eef2f7]">مشاريعك في مكان واحد.</Text></View>
         </View>
         <Text className="mb-4 text-sm leading-6 text-[#b8c4d4]">صمّم مخططك، راجعه، حوّله إلى نموذج ثلاثي الأبعاد واستخرج الكميات من مشروع واحد.</Text>
-        <ActionButton icon="add" onPress={() => router.push("/studio?mode=new")}>إنشاء مشروع جديد</ActionButton>
+        <ActionButton icon="add" onPress={() => router.push("/projects")}>إنشاء مشروع جديد</ActionButton>
       </View>
 
       <SectionTitle action="عرض الكل" onAction={() => router.push("/projects")}>الوصول السريع</SectionTitle>
@@ -24,8 +44,8 @@ export default function HomeScreen() {
 
       <SectionTitle>حالة المشروع</SectionTitle>
       <View className="mb-5 flex-row gap-3">
-        <View className="flex-1 rounded-2xl border border-[#243448] bg-[#111a25] p-4"><Text className="text-xs text-[#8b9bb0]">المشاريع</Text><Text className="mt-2 text-2xl font-bold text-[#eef2f7]">03</Text><Text className="mt-1 text-xs text-[#59c58a]">محفوظة محليًا</Text></View>
-        <View className="flex-1 rounded-2xl border border-[#243448] bg-[#111a25] p-4"><Text className="text-xs text-[#8b9bb0]">المزامنة</Text><Text className="mt-2 text-2xl font-bold text-[#eef2f7]">محلي</Text><Text className="mt-1 text-xs text-[#e8b04b]">جاهزة للربط</Text></View>
+        <View className="flex-1 rounded-2xl border border-[#243448] bg-[#111a25] p-4"><Text className="text-xs text-[#8b9bb0]">المشاريع</Text><Text className="mt-2 text-2xl font-bold text-[#eef2f7]">{projectCount === null ? "—" : String(projectCount).padStart(2, "0")}</Text><Text className="mt-1 text-xs text-[#59c58a]">محفوظة على الجهاز</Text></View>
+        <View className="flex-1 rounded-2xl border border-[#243448] bg-[#111a25] p-4"><Text className="text-xs text-[#8b9bb0]">المزامنة</Text><Text className="mt-2 text-2xl font-bold text-[#eef2f7]">محلي</Text><Text className="mt-1 text-xs text-[#e8b04b]">المزامنة السحابية لاحقًا</Text></View>
       </View>
 
       <Pressable className="flex-row items-center gap-3 rounded-2xl border border-[#243448] bg-[#111a25] p-4" onPress={() => router.push("/quantities")}>
