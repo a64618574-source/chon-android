@@ -165,7 +165,7 @@ export default function StudioScreen() {
           <Text numberOfLines={1} className="mt-1 text-lg font-bold text-[#eef2f7]">{project?.name ?? "محرر المخططات"}</Text>
         </View>
         <View className="h-10 w-10 items-center justify-center rounded-xl border border-[#e8b04b55] bg-[#e8b04b18]">
-          <Ionicons name="pencil-ruler" size={20} color={COLORS.gold} />
+          <Ionicons name="construct-outline" size={20} color={COLORS.gold} />
         </View>
       </View>
 
