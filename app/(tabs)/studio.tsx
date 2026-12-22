@@ -41,6 +41,7 @@ export default function StudioScreen() {
   const [walls, setWalls] = useState<WallSegment[]>([]);
   const [pendingPoint, setPendingPoint] = useState<DrawingPoint | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 1, height: 1 });
+  const [zoom, setZoom] = useState(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -97,8 +98,12 @@ export default function StudioScreen() {
     if (loading || !project || !activeProjectId) return;
     const localX = event.nativeEvent.locationX;
     const localY = event.nativeEvent.locationY;
-    const svgX = (localX / canvasSize.width) * VIEW_WIDTH;
-    const svgY = (localY / canvasSize.height) * VIEW_HEIGHT;
+    const visibleWidth = VIEW_WIDTH / zoom;
+    const visibleHeight = VIEW_HEIGHT / zoom;
+    const viewLeft = (VIEW_WIDTH - visibleWidth) / 2;
+    const viewTop = (VIEW_HEIGHT - visibleHeight) / 2;
+    const svgX = viewLeft + (localX / canvasSize.width) * visibleWidth;
+    const svgY = viewTop + (localY / canvasSize.height) * visibleHeight;
     const point = {
       x: snapToGrid(svgX / PIXELS_PER_METER),
       y: snapToGrid(svgY / PIXELS_PER_METER),
@@ -126,7 +131,7 @@ export default function StudioScreen() {
     setWalls(nextWalls);
     setPendingPoint(null);
     void persistWalls(nextWalls);
-  }, [activeProjectId, canvasSize.height, canvasSize.width, loading, pendingPoint, persistWalls, project]);
+  }, [activeProjectId, canvasSize.height, canvasSize.width, loading, pendingPoint, persistWalls, project, zoom]);
 
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -193,12 +198,29 @@ export default function StudioScreen() {
 
       {error ? <Text className="mb-2 rounded-xl border border-[#f59e7244] bg-[#f59e7215] p-3 text-xs leading-5 text-[#f59e72]">{error}</Text> : null}
 
+      <View className="mb-2 flex-row items-center justify-between rounded-xl border border-[#243448] bg-[#111a25] px-3 py-2">
+        <Text className="text-xs text-[#8b9bb0]">مقياس العرض</Text>
+        <View className="flex-row items-center gap-2">
+          <Pressable accessibilityLabel="تصغير المخطط" onPress={() => setZoom((value) => Math.max(1, Number((value - 0.25).toFixed(2))))} disabled={zoom <= 1} className="h-9 w-9 items-center justify-center rounded-lg border border-[#34465d] bg-[#162235] disabled:opacity-40">
+            <Ionicons name="remove" size={20} color={COLORS.text} />
+          </Pressable>
+          <Text className="min-w-12 text-center text-xs font-bold text-[#eef2f7]">{Math.round(zoom * 100)}%</Text>
+          <Pressable accessibilityLabel="تكبير المخطط" onPress={() => setZoom((value) => Math.min(3, Number((value + 0.25).toFixed(2))))} disabled={zoom >= 3} className="h-9 w-9 items-center justify-center rounded-lg border border-[#34465d] bg-[#162235] disabled:opacity-40">
+            <Ionicons name="add" size={20} color={COLORS.text} />
+          </Pressable>
+          <Pressable accessibilityLabel="إعادة ضبط التكبير" onPress={() => setZoom(1)} className="h-9 flex-row items-center justify-center gap-1 rounded-lg border border-[#34465d] bg-[#162235] px-3">
+            <Ionicons name="scan-outline" size={16} color={COLORS.text} />
+            <Text className="text-xs text-[#eef2f7]">ملاءمة</Text>
+          </Pressable>
+        </View>
+      </View>
+
       <View
         className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-[#34465d] bg-[#0b1420]"
         onLayout={handleCanvasLayout}
         {...responder.panHandlers}
       >
-        <Svg width="100%" height="100%" viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} preserveAspectRatio="none">
+        <Svg width="100%" height="100%" viewBox={`${(VIEW_WIDTH - VIEW_WIDTH / zoom) / 2} ${(VIEW_HEIGHT - VIEW_HEIGHT / zoom) / 2} ${VIEW_WIDTH / zoom} ${VIEW_HEIGHT / zoom}`} preserveAspectRatio="none">
           {gridLines.vertical.map((x) => (
             <Line key={`v-${x}`} x1={x} y1={0} x2={x} y2={VIEW_HEIGHT} stroke={x % PIXELS_PER_METER === 0 ? "#26384d" : "#172536"} strokeWidth={x % PIXELS_PER_METER === 0 ? 1.5 : 0.8} />
           ))}
