@@ -354,6 +354,10 @@ export default function StudioScreen() {
             <Text className="text-xs font-bold text-[#eef2f7]">إلغاء نقطة البداية</Text>
           </Pressable>
         </View>
+        <Pressable onPress={() => router.push({ pathname: "/openings", params: { projectId: activeProjectId } })} className="mb-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#e8b04b66] bg-[#e8b04b18] p-3">
+          <Ionicons name="grid-outline" size={17} color={COLORS.gold} />
+          <Text className="text-xs font-bold text-[#e8b04b]">إضافة الأبواب والنوافذ</Text>
+        </Pressable>
         <View className="rounded-xl border border-[#35d0e633] bg-[#10202a] px-3 py-2">
           <Text className="text-center text-xs leading-5 text-[#9ecbd2]">{mode === "draw" ? "طريقة الرسم: اضغط نقطة البداية ثم نقطة النهاية. الالتقاط تلقائي كل 25 سم." : "وضع التحديد: اختر جدارًا من المخطط ثم أدخل طوله الجديد بالمتر."} الأبعاد محفوظة بالمتر.</Text>
         </View>
