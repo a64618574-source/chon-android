@@ -3,13 +3,15 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Platform, Share, Text, Pressable, View } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import { Ionicons } from "@expo/vector-icons";
-import { getProjectDrawing } from "@/lib/drawings";
+import { findClosedRooms, getProjectDrawing } from "@/lib/drawings";
 import { getProjectOpenings } from "@/lib/openings";
 import { getProjectFurniture } from "@/lib/furniture";
 import { getProjectDimensions } from "@/lib/dimensions";
 import { getProjectSystems } from "@/lib/systems";
 import { buildPlanDxf } from "@/lib/dxf";
 import { buildPlanPdf } from "@/lib/pdf";
+import { calculateBillOfQuantities } from "@/lib/boq";
+import { buildBoqCsv } from "@/lib/boq-csv";
 
 export default function ExportScreen() {
   const { projectId, floorId } = useLocalSearchParams<{ projectId?: string; floorId?: string }>();
@@ -17,6 +19,7 @@ export default function ExportScreen() {
   const activeFloorId = typeof floorId === "string" ? floorId : "ground";
   const [dxf, setDxf] = useState("");
   const [pdf, setPdf] = useState("");
+  const [csv, setCsv] = useState("");
   const [savingFormat, setSavingFormat] = useState<"DXF" | "PDF" | null>(null);
   const [counts, setCounts] = useState({ walls: 0, openings: 0, furniture: 0, dimensions: 0, electrical: 0, plumbing: 0 });
   const [loading, setLoading] = useState(true);
@@ -44,9 +47,12 @@ export default function ExportScreen() {
           drawingName: `ARCHON_${activeFloorId}`,
         });
         const pdfOutput = buildPlanPdf({ walls: drawing.walls, openings, furniture, dimensions, systems, projectName: `ARCHON ${activeProjectId}`, floorName: activeFloorId });
+        const boq = calculateBillOfQuantities({ walls: drawing.walls, openings, rooms: findClosedRooms(drawing.walls), electricalCount: systems.filter(item => item.system === "electrical").length, plumbingCount: systems.filter(item => item.system === "plumbing").length });
+        const csvOutput = buildBoqCsv(boq.lines, `ARCHON ${activeProjectId}`, activeFloorId);
         if (!alive) return;
         setDxf(output);
         setPdf(pdfOutput);
+        setCsv(csvOutput);
         setCounts({ walls: drawing.walls.length, openings: openings.length, furniture: furniture.length, dimensions: dimensions.length, electrical: systems.filter(item => item.system === "electrical").length, plumbing: systems.filter(item => item.system === "plumbing").length });
       } catch (cause) {
         if (alive) setError(cause instanceof Error ? cause.message : "تعذّر تجهيز التصدير.");
@@ -82,7 +88,7 @@ export default function ExportScreen() {
       const permission = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
       if (!permission.granted) return;
       const baseName = `ARCHON_${activeProjectId}_${activeFloorId}`.replace(/[^A-Za-z0-9_-]/g, "_");
-      const mimeType = format === "DXF" ? "application/dxf" : "application/pdf";
+      const mimeType = format === "DXF" ? "application/dxf" : format === "PDF" ? "application/pdf" : "text/csv";
       const uri = await FileSystem.StorageAccessFramework.createFileAsync(permission.directoryUri, `${baseName}.${format.toLowerCase()}`, mimeType);
       await FileSystem.writeAsStringAsync(uri, format === "PDF" ? toBase64(content) : content, {
         encoding: format === "PDF" ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8,
@@ -142,13 +148,17 @@ export default function ExportScreen() {
           <Ionicons name="document-text-outline" size={18} color="#35d0e6" />
           <Text className="font-bold text-[#35d0e6]">{savingFormat === "PDF" ? "جارٍ حفظ PDF..." : "حفظ مخطط PDF"}</Text>
         </Pressable>
+        <Pressable onPress={() => void saveExportFile("CSV")} disabled={loading || !csv || savingFormat !== null} className="mt-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#e8b04b] p-4 disabled:opacity-40">
+          <Ionicons name="grid-outline" size={18} color="#e8b04b" />
+          <Text className="font-bold text-[#e8b04b]">{savingFormat === "CSV" ? "جارٍ حفظ CSV..." : "حفظ جدول الكميات CSV"}</Text>
+        </Pressable>
         <Pressable onPress={shareDxf} disabled={loading || !dxf} className="mt-2 flex-row items-center justify-center gap-2 rounded-xl bg-[#243448] p-3 disabled:opacity-40">
           <Ionicons name="share-outline" size={16} color="#eef2f7" />
           <Text className="text-xs font-bold text-[#eef2f7]">مشاركة نص DXF</Text>
         </Pressable>
       </View>
       <View className="mt-4 rounded-xl border border-[#e8b04b44] bg-[#e8b04b12] p-3">
-        <Text className="text-xs leading-5 text-[#e8c98e]">اختر مجلدًا على جهاز Android لحفظ ملف DXF أو PDF فعلي. ملف PDF مخطط متجهي تخطيطي، وليس مستند اعتماد هندسي أو مخطط تنفيذ.</Text>
+        <Text className="text-xs leading-5 text-[#e8c98e]">اختر مجلدًا على جهاز Android لحفظ ملف DXF أو PDF أو CSV فعلي. ملف CSV يتضمن جدول الكميات ويمكن فتحه في تطبيقات الجداول. ملف PDF مخطط متجهي تخطيطي، وليس مستند اعتماد هندسي أو مخطط تنفيذ.</Text>
       </View>
     </View>
   );
