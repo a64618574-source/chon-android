@@ -22,6 +22,8 @@ import {
   type WallSegment,
 } from "@/lib/drawings";
 import { getProjectOpenings, saveProjectOpenings, type WallOpening } from "@/lib/openings";
+import { getProjectFloors, type ArchonFloor } from "@/lib/floors";
+import { DEFAULT_DRAWING_LAYERS, getDrawingLayers, saveDrawingLayers, type DrawingLayerId, type DrawingLayerSettings } from "@/lib/drawing-layers";
 
 const VIEW_WIDTH = 1000;
 const VIEW_HEIGHT = 700;
@@ -46,8 +48,16 @@ function distanceToSegment(point: DrawingPoint, wall: WallSegment) {
 }
 
 export default function StudioScreen() {
-  const { projectId } = useLocalSearchParams<{ projectId?: string }>();
+  const { projectId, floorId } = useLocalSearchParams<{ projectId?: string; floorId?: string }>();
   const activeProjectId = typeof projectId === "string" ? projectId : "";
+  const activeFloorId = typeof floorId === "string" ? floorId : "ground";
+  const [floors, setFloors] = useState<ArchonFloor[]>([]);
+  const [layers, setLayers] = useState<DrawingLayerSettings>({ ...DEFAULT_DRAWING_LAYERS });
+  const [undoStack, setUndoStack] = useState<WallSegment[][]>([]);
+  const [redoStack, setRedoStack] = useState<WallSegment[][]>([]);
+  const undoRef = useRef<WallSegment[][]>([]);
+  const redoRef = useRef<WallSegment[][]>([]);
+  const [layersOpen, setLayersOpen] = useState(false);
   const [project, setProject] = useState<ArchonProject | null>(null);
   const [walls, setWalls] = useState<WallSegment[]>([]);
   const [openings, setOpenings] = useState<WallOpening[]>([]);
@@ -75,15 +85,22 @@ export default function StudioScreen() {
         return;
       }
       try {
-        const [projects, drawing, savedOpenings] = await Promise.all([
+        const [projects, drawing, savedOpenings, savedFloors, savedLayers] = await Promise.all([
           getProjects(),
-          getProjectDrawing(activeProjectId),
-          getProjectOpenings(activeProjectId),
+          getProjectDrawing(activeProjectId, activeFloorId),
+          getProjectOpenings(activeProjectId, activeFloorId),
+          getProjectFloors(activeProjectId),
+          getDrawingLayers(activeProjectId, activeFloorId),
         ]);
         if (!alive) return;
         const found = projects.find((item) => item.id === activeProjectId) ?? null;
         setProject(found);
+        setFloors(savedFloors);
+        setLayers(savedLayers);
+        undoRef.current = []; redoRef.current = [];
+        setUndoStack([]); setRedoStack([]);
         setWalls(drawing.walls);
+        wallsRef.current = drawing.walls;
         setOpenings(savedOpenings);
         if (!found) setError("لم يتم العثور على المشروع المرتبط بهذا المخطط.");
       } catch {
@@ -96,21 +113,21 @@ export default function StudioScreen() {
     return () => {
       alive = false;
     };
-  }, [activeProjectId]));
+  }, [activeProjectId, activeFloorId]));
 
   const persistWalls = useCallback(async (nextWalls: WallSegment[]) => {
     if (!activeProjectId) return;
     setSaving(true);
     try {
-      const currentOpenings = await getProjectOpenings(activeProjectId);
+      const currentOpenings = await getProjectOpenings(activeProjectId, activeFloorId);
       const lengths = new Map(nextWalls.map((wall) => [wall.id, wallLength(wall)]));
       const validOpenings = currentOpenings.filter((opening) => {
         const length = lengths.get(opening.wallId);
         return length !== undefined && opening.offsetMeters + opening.widthMeters <= length + 0.0001;
       });
       await Promise.all([
-        saveProjectDrawing(activeProjectId, nextWalls),
-        saveProjectOpenings(activeProjectId, validOpenings),
+        saveProjectDrawing(activeProjectId, nextWalls, activeFloorId),
+        saveProjectOpenings(activeProjectId, validOpenings, activeFloorId),
       ]);
       setOpenings(validOpenings);
       setError(validOpenings.length < currentOpenings.length
@@ -121,7 +138,7 @@ export default function StudioScreen() {
     } finally {
       setSaving(false);
     }
-  }, [activeProjectId]);
+  }, [activeProjectId, activeFloorId]);
 
   const addPoint = useCallback((event: GestureResponderEvent) => {
     if (loading || !project || !activeProjectId) return;
@@ -169,6 +186,9 @@ export default function StudioScreen() {
         end: point,
       },
     ];
+    undoRef.current = [...undoRef.current.slice(-49), wallsRef.current];
+    redoRef.current = [];
+    setUndoStack(undoRef.current); setRedoStack([]);
     wallsRef.current = nextWalls;
     setWalls(nextWalls);
     setPendingPoint(null);
@@ -201,6 +221,9 @@ export default function StudioScreen() {
     const nextWalls = wallsRef.current.map((wall) => wall.id === selectedWall.id
       ? { ...wall, end: { x: selectedWall.start.x + dx * scale, y: selectedWall.start.y + dy * scale } }
       : wall);
+    undoRef.current = [...undoRef.current.slice(-49), wallsRef.current];
+    redoRef.current = [];
+    setUndoStack(undoRef.current); setRedoStack([]);
     wallsRef.current = nextWalls;
     setWalls(nextWalls);
     setError("");
@@ -212,13 +235,28 @@ export default function StudioScreen() {
     setCanvasSize({ width: Math.max(width, 1), height: Math.max(height, 1) });
   };
 
-  const undoLastWall = () => {
-    if (!walls.length || saving) return;
-    const nextWalls = walls.slice(0, -1);
-    wallsRef.current = nextWalls;
-    setWalls(nextWalls);
-    setPendingPoint(null);
-    void persistWalls(nextWalls);
+  const undo = () => {
+    if (!undoRef.current.length || saving) return;
+    const previous = undoRef.current[undoRef.current.length - 1];
+    redoRef.current = [...redoRef.current, wallsRef.current];
+    undoRef.current = undoRef.current.slice(0, -1);
+    setUndoStack(undoRef.current); setRedoStack(redoRef.current);
+    wallsRef.current = previous; setWalls(previous); setPendingPoint(null);
+    void persistWalls(previous);
+  };
+  const redo = () => {
+    if (!redoRef.current.length || saving) return;
+    const next = redoRef.current[redoRef.current.length - 1];
+    undoRef.current = [...undoRef.current, wallsRef.current].slice(-50);
+    redoRef.current = redoRef.current.slice(0, -1);
+    setUndoStack(undoRef.current); setRedoStack(redoRef.current);
+    wallsRef.current = next; setWalls(next); setPendingPoint(null);
+    void persistWalls(next);
+  };
+  const toggleLayer = (layer: DrawingLayerId) => {
+    const next = { ...layers, [layer]: !layers[layer] };
+    setLayers(next);
+    void saveDrawingLayers(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ إعدادات الطبقات."));
   };
 
   const gridLines = useMemo(() => ({
@@ -227,6 +265,7 @@ export default function StudioScreen() {
   }), []);
 
   const totalLength = walls.reduce((sum, wall) => sum + wallLength(wall), 0);
+  const activeFloor = floors.find((floor) => floor.id === activeFloorId) ?? floors[0];
   const rooms = useMemo(() => findClosedRooms(walls), [walls]);
   const totalRoomArea = rooms.reduce((sum, room) => sum + room.areaSquareMeters, 0);
 
@@ -238,7 +277,7 @@ export default function StudioScreen() {
         </Pressable>
         <View className="flex-1 items-end px-3">
           <Text className="text-xs font-bold tracking-[3px] text-[#e8b04b]">ARCHON • 2D</Text>
-          <Text numberOfLines={1} className="mt-1 text-lg font-bold text-[#eef2f7]">{project?.name ?? "محرر المخططات"}</Text>
+          <Text numberOfLines={1} className="mt-1 text-lg font-bold text-[#eef2f7]">{project?.name ?? "محرر المخططات"} • {activeFloor?.name ?? "الطابق الأرضي"}</Text>
         </View>
         <View className="h-10 w-10 items-center justify-center rounded-xl border border-[#e8b04b55] bg-[#e8b04b18]">
           <Ionicons name="construct-outline" size={20} color={COLORS.gold} />
@@ -289,13 +328,13 @@ export default function StudioScreen() {
         {...responder.panHandlers}
       >
         <Svg width="100%" height="100%" viewBox={`${(VIEW_WIDTH - VIEW_WIDTH / zoom) / 2} ${(VIEW_HEIGHT - VIEW_HEIGHT / zoom) / 2} ${VIEW_WIDTH / zoom} ${VIEW_HEIGHT / zoom}`} preserveAspectRatio="none">
-          {gridLines.vertical.map((x) => (
+          {layers.grid ? gridLines.vertical.map((x) => (
             <Line key={`v-${x}`} x1={x} y1={0} x2={x} y2={VIEW_HEIGHT} stroke={x % PIXELS_PER_METER === 0 ? "#26384d" : "#172536"} strokeWidth={x % PIXELS_PER_METER === 0 ? 1.5 : 0.8} />
-          ))}
-          {gridLines.horizontal.map((y) => (
+          )) : null}
+          {layers.grid ? gridLines.horizontal.map((y) => (
             <Line key={`h-${y}`} x1={0} y1={y} x2={VIEW_WIDTH} y2={y} stroke={y % PIXELS_PER_METER === 0 ? "#26384d" : "#172536"} strokeWidth={y % PIXELS_PER_METER === 0 ? 1.5 : 0.8} />
-          ))}
-          {walls.map((wall) => {
+          )) : null}
+          {layers.walls ? walls.map((wall) => {
             const x1 = wall.start.x * PIXELS_PER_METER;
             const y1 = wall.start.y * PIXELS_PER_METER;
             const x2 = wall.end.x * PIXELS_PER_METER;
@@ -305,7 +344,7 @@ export default function StudioScreen() {
             return (
               <React.Fragment key={wall.id}>
                 <Line x1={x1} y1={y1} x2={x2} y2={y2} stroke={wall.id === selectedWallId ? "#35d0e6" : "#e8b04b"} strokeWidth={wall.id === selectedWallId ? 11 : 7} strokeLinecap="square" />
-                {openings.filter((opening) => opening.wallId === wall.id).map((opening) => {
+                {openings.filter((opening) => opening.wallId === wall.id && (opening.kind === "door" ? layers.doors : layers.windows)).map((opening) => {
                   const length = wallLength(wall);
                   if (length <= 0) return null;
                   const dx = (x2 - x1) / length;
@@ -330,10 +369,10 @@ export default function StudioScreen() {
                 })}
                 <Circle cx={x1} cy={y1} r={5} fill="#eef2f7" />
                 <Circle cx={x2} cy={y2} r={5} fill="#eef2f7" />
-                <SvgText x={midX + 8} y={midY - 10} fill="#eef2f7" fontSize={19}>{wallLength(wall).toFixed(2)} m</SvgText>
+                {layers.dimensions ? <SvgText x={midX + 8} y={midY - 10} fill="#eef2f7" fontSize={19}>{wallLength(wall).toFixed(2)} m</SvgText> : null}
               </React.Fragment>
             );
-          })}
+          }) : null}
           {pendingPoint ? <Circle cx={pendingPoint.x * PIXELS_PER_METER} cy={pendingPoint.y * PIXELS_PER_METER} r={10} fill="#35d0e6" stroke="#eef2f7" strokeWidth={3} /> : null}
         </Svg>
         {loading ? <View className="absolute inset-0 items-center justify-center bg-[#080d14cc]"><Text className="text-sm text-[#eef2f7]">جارٍ تحميل المخطط...</Text></View> : null}
@@ -345,6 +384,16 @@ export default function StudioScreen() {
       </View>
 
       <View className="pb-3 pt-3">
+        <View className="mb-2 flex-row gap-2">
+          <Pressable onPress={() => router.push({ pathname: "/floors", params: { projectId: activeProjectId, selectedFloorId: activeFloorId } })} className="flex-1 rounded-xl border border-[#34465d] bg-[#162235] p-3"><Text className="text-center text-xs font-bold text-[#eef2f7]">الطوابق • {floors.length}</Text></Pressable>
+          <Pressable onPress={() => setLayersOpen(value => !value)} className="flex-1 rounded-xl border border-[#34465d] bg-[#162235] p-3"><Text className="text-center text-xs font-bold text-[#eef2f7]">الطبقات</Text></Pressable>
+        </View>
+        {layersOpen ? <View className="mb-2 flex-row flex-wrap gap-2 rounded-xl border border-[#243448] bg-[#111a25] p-3">
+          {([{id:"walls",label:"الجدران"},{id:"doors",label:"الأبواب"},{id:"windows",label:"النوافذ"},{id:"dimensions",label:"الأبعاد"},{id:"grid",label:"الشبكة"}] as {id:DrawingLayerId;label:string}[]).map(item => <Pressable key={item.id} onPress={() => toggleLayer(item.id)} className={`rounded-lg border px-3 py-2 ${layers[item.id] ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#0b1420]"}`}><Text className="text-xs text-[#eef2f7]">{layers[item.id] ? "✓ " : ""}{item.label}</Text></Pressable>)}
+        </View> : null}
+        <View className="mb-2 flex-row flex-wrap gap-2">
+          {floors.map(floor => <Pressable key={floor.id} onPress={() => router.replace({ pathname: "/studio", params: { projectId: activeProjectId, floorId: floor.id } })} className={`rounded-lg border px-3 py-2 ${floor.id === activeFloorId ? "border-[#e8b04b] bg-[#e8b04b22]" : "border-[#34465d] bg-[#111a25]"}`}><Text className="text-xs text-[#eef2f7]">{floor.name}</Text></Pressable>)}
+        </View>
         <View className="mb-2 flex-row gap-2">
           <Pressable onPress={() => { setMode("draw"); setSelectedWallId(null); setPendingPoint(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "draw" ? "border-[#e8b04b] bg-[#e8b04b22]" : "border-[#34465d] bg-[#162235]"}`}>
             <Ionicons name="pencil" size={16} color={mode === "draw" ? COLORS.gold : COLORS.text} />
@@ -384,20 +433,24 @@ export default function StudioScreen() {
         ) : null}
 
         <View className="mb-2 flex-row gap-2">
-          <Pressable onPress={undoLastWall} disabled={!walls.length || saving} className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-[#34465d] bg-[#162235] p-3 opacity-100 disabled:opacity-40">
+          <Pressable onPress={undo} disabled={!undoStack.length || saving} className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-[#34465d] bg-[#162235] p-3 opacity-100 disabled:opacity-40">
             <Ionicons name="arrow-undo" size={17} color={COLORS.text} />
-            <Text className="text-xs font-bold text-[#eef2f7]">تراجع عن آخر جدار</Text>
+            <Text className="text-xs font-bold text-[#eef2f7]">تراجع</Text>
+          </Pressable>
+          <Pressable onPress={redo} disabled={!redoStack.length || saving} className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-[#34465d] bg-[#162235] p-3 disabled:opacity-40">
+            <Ionicons name="arrow-redo" size={17} color={COLORS.text} />
+            <Text className="text-xs font-bold text-[#eef2f7]">إعادة</Text>
           </Pressable>
           <Pressable onPress={() => setPendingPoint(null)} disabled={!pendingPoint} className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-[#34465d] bg-[#162235] p-3 disabled:opacity-40">
             <Ionicons name="close-circle-outline" size={17} color={COLORS.text} />
             <Text className="text-xs font-bold text-[#eef2f7]">إلغاء نقطة البداية</Text>
           </Pressable>
         </View>
-        <Pressable onPress={() => router.push({ pathname: "/openings", params: { projectId: activeProjectId } })} className="mb-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#e8b04b66] bg-[#e8b04b18] p-3">
+        <Pressable onPress={() => router.push({ pathname: "/openings", params: { projectId: activeProjectId, floorId: activeFloorId } })} className="mb-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#e8b04b66] bg-[#e8b04b18] p-3">
           <Ionicons name="grid-outline" size={17} color={COLORS.gold} />
           <Text className="text-xs font-bold text-[#e8b04b]">إضافة الأبواب والنوافذ</Text>
         </Pressable>
-        <Pressable onPress={() => router.push({ pathname: "/rooms", params: { projectId: activeProjectId } })} className="mb-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#35d0e655] bg-[#35d0e611] p-3">
+        <Pressable onPress={() => router.push({ pathname: "/rooms", params: { projectId: activeProjectId, floorId: activeFloorId } })} className="mb-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#35d0e655] bg-[#35d0e611] p-3">
           <Ionicons name="home-outline" size={17} color={COLORS.cyan} />
           <Text className="text-xs font-bold text-[#35d0e6]">إدارة الغرف ومساحاتها</Text>
         </Pressable>

@@ -20,8 +20,9 @@ function numberValue(value: string) {
 }
 
 export default function OpeningsScreen() {
-  const { projectId } = useLocalSearchParams<{ projectId?: string }>();
+  const { projectId, floorId } = useLocalSearchParams<{ projectId?: string; floorId?: string }>();
   const activeProjectId = typeof projectId === "string" ? projectId : "";
+  const activeFloorId = typeof floorId === "string" ? floorId : "ground";
   const [project, setProject] = useState<ArchonProject | null>(null);
   const [walls, setWalls] = useState<WallSegment[]>([]);
   const [openings, setOpenings] = useState<WallOpening[]>([]);
@@ -47,8 +48,8 @@ export default function OpeningsScreen() {
       try {
         const [projects, drawing, savedOpenings] = await Promise.all([
           getProjects(),
-          getProjectDrawing(activeProjectId),
-          getProjectOpenings(activeProjectId),
+          getProjectDrawing(activeProjectId, activeFloorId),
+          getProjectOpenings(activeProjectId, activeFloorId),
         ]);
         if (!active) return;
         setProject(projects.find((item) => item.id === activeProjectId) ?? null);
@@ -63,7 +64,7 @@ export default function OpeningsScreen() {
     }
     void load();
     return () => { active = false; };
-  }, [activeProjectId]);
+  }, [activeProjectId, activeFloorId]);
 
   const selectedWall = walls.find((wall) => wall.id === selectedWallId) ?? null;
   const selectedWallLength = selectedWall ? lengthOf(selectedWall) : 0;
@@ -122,7 +123,7 @@ export default function OpeningsScreen() {
     const updated = [...openings, next];
     setSaving(true);
     try {
-      await saveProjectOpenings(activeProjectId, updated);
+      await saveProjectOpenings(activeProjectId, updated, activeFloorId);
       setOpenings(updated);
       setError("");
       setNotice(kind === "door" ? "تمت إضافة الباب وحفظه." : "تمت إضافة النافذة وحفظها.");
@@ -138,7 +139,7 @@ export default function OpeningsScreen() {
     const updated = openings.filter((opening) => opening.id !== openingId);
     setSaving(true);
     try {
-      await saveProjectOpenings(activeProjectId, updated);
+      await saveProjectOpenings(activeProjectId, updated, activeFloorId);
       setOpenings(updated);
       setError("");
       setNotice("تم حذف الفتحة.");
@@ -188,7 +189,7 @@ export default function OpeningsScreen() {
         {!loading && walls.length === 0 ? (
           <View className="mb-4 rounded-2xl border border-dashed border-[#34465d] p-4">
             <Text className="text-sm leading-6 text-[#b8c4d4]">لا توجد جدران في هذا المشروع بعد. ارسم جدارًا في محرر 2D أولًا، ثم أضف الأبواب والنوافذ.</Text>
-            <Pressable onPress={() => router.push({ pathname: "/studio", params: { projectId: activeProjectId } })} className="mt-3 rounded-xl bg-[#e8b04b] p-3">
+            <Pressable onPress={() => router.push({ pathname: "/studio", params: { projectId: activeProjectId, floorId: activeFloorId } })} className="mt-3 rounded-xl bg-[#e8b04b] p-3">
               <Text className="text-center text-xs font-bold text-[#101722]">فتح محرر 2D</Text>
             </Pressable>
           </View>

@@ -6,8 +6,9 @@ import { findClosedRooms, getProjectDrawing } from "@/lib/drawings";
 import { getProjectRoomLabels, saveProjectRoomLabels } from "@/lib/room-labels";
 
 export default function RoomsScreen() {
-  const { projectId } = useLocalSearchParams<{ projectId?: string }>();
+  const { projectId, floorId } = useLocalSearchParams<{ projectId?: string; floorId?: string }>();
   const activeProjectId = typeof projectId === "string" ? projectId : "";
+  const activeFloorId = typeof floorId === "string" ? floorId : "ground";
   const [rooms, setRooms] = useState<ReturnType<typeof findClosedRooms>>([]);
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [savedLabels, setSavedLabels] = useState<Record<string, string>>({});
@@ -26,8 +27,8 @@ export default function RoomsScreen() {
       }
       try {
         const results = await Promise.all([
-          getProjectDrawing(activeProjectId),
-          getProjectRoomLabels(activeProjectId),
+          getProjectDrawing(activeProjectId, activeFloorId),
+          getProjectRoomLabels(activeProjectId, activeFloorId),
         ]);
         if (!active) return;
         setRooms(findClosedRooms(results[0].walls));
@@ -41,7 +42,7 @@ export default function RoomsScreen() {
     }
     void load();
     return () => { active = false; };
-  }, [activeProjectId]);
+  }, [activeProjectId, activeFloorId]);
 
   const totalArea = useMemo(
     () => rooms.reduce((sum, room) => sum + room.areaSquareMeters, 0),
@@ -59,7 +60,7 @@ export default function RoomsScreen() {
     setError("");
     setNotice("");
     try {
-      await saveProjectRoomLabels(activeProjectId, cleaned);
+      await saveProjectRoomLabels(activeProjectId, cleaned, activeFloorId);
       setLabels(cleaned);
       setSavedLabels(cleaned);
       setNotice("تم حفظ أسماء الغرف على هذا الجهاز.");
@@ -103,7 +104,7 @@ export default function RoomsScreen() {
           <View className="rounded-2xl border border-dashed border-[#34465d] bg-[#111a25] p-5">
             <Text className="text-center text-sm font-bold text-[#eef2f7]">لم يتم اكتشاف غرف مغلقة</Text>
             <Text className="mt-2 text-center text-xs leading-6 text-[#8b9bb0]">أغلق حدود الغرفة بوصل الجدران لتظهر هنا. الكشف الحالي يدعم الحلقات البسيطة، وليس المخططات المتقاطعة المعقدة.</Text>
-            <Pressable onPress={() => router.push({ pathname: "/studio", params: { projectId: activeProjectId } })} className="mt-3 rounded-xl bg-[#e8b04b] p-3">
+            <Pressable onPress={() => router.push({ pathname: "/studio", params: { projectId: activeProjectId, floorId: activeFloorId } })} className="mt-3 rounded-xl bg-[#e8b04b] p-3">
               <Text className="text-center text-xs font-bold text-[#101722]">العودة إلى محرر 2D</Text>
             </Pressable>
           </View>

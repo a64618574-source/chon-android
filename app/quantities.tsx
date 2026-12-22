@@ -5,10 +5,13 @@ import { ActionButton, BrandHeader, COLORS, Page, SectionTitle } from "@/compone
 import { getProjects, type ArchonProject } from "@/lib/projects";
 import { getProjectDrawing } from "@/lib/drawings";
 import { getProjectOpenings, totalOpeningArea } from "@/lib/openings";
+import { getProjectFloors, type ArchonFloor } from "@/lib/floors";
 
 export default function QuantitiesScreen() {
   const [projects, setProjects] = useState<ArchonProject[]>([]);
   const [selectedId, setSelectedId] = useState("");
+  const [floors, setFloors] = useState<ArchonFloor[]>([]);
+  const [selectedFloorId, setSelectedFloorId] = useState("ground");
   const [wallLength, setWallLength] = useState(0);
   const [openingCount, setOpeningCount] = useState(0);
   const [openingArea, setOpeningArea] = useState(0);
@@ -20,10 +23,15 @@ export default function QuantitiesScreen() {
   useEffect(() => {
     let active = true;
     getProjects()
-      .then((items) => {
+      .then(async (items) => {
         if (!active) return;
         setProjects(items);
         setSelectedId(items[0]?.id ?? "");
+        if (items[0]?.id) {
+          const projectFloors = await getProjectFloors(items[0].id);
+          setFloors(projectFloors);
+          setSelectedFloorId(projectFloors[0]?.id ?? "ground");
+        }
       })
       .catch(() => {
         if (active) setError("تعذّر تحميل المشاريع المحفوظة.");
@@ -34,6 +42,17 @@ export default function QuantitiesScreen() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    if (!selectedId) { setFloors([]); return; }
+    getProjectFloors(selectedId).then(items => {
+      if (!active) return;
+      setFloors(items);
+      setSelectedFloorId(current => items.some(f => f.id === current) ? current : (items[0]?.id ?? "ground"));
+    }).catch(() => { if (active) setError("تعذّر تحميل طوابق المشروع."); });
+    return () => { active = false; };
+  }, [selectedId]);
+
   useFocusEffect(useCallback(() => {
     let active = true;
     if (!selectedId) {
@@ -42,7 +61,7 @@ export default function QuantitiesScreen() {
       setOpeningArea(0);
       return;
     }
-    Promise.all([getProjectDrawing(selectedId), getProjectOpenings(selectedId)])
+    Promise.all([getProjectDrawing(selectedId, selectedFloorId), getProjectOpenings(selectedId, selectedFloorId)])
       .then(([drawing, openings]) => {
         if (!active) return;
         const total = drawing.walls.reduce((sum, wall) => sum + Math.hypot(
@@ -58,7 +77,7 @@ export default function QuantitiesScreen() {
         if (active) setError("تعذّر قراءة المخطط أو فتحاته للمشروع المحدد.");
       });
     return () => { active = false; };
-  }, [selectedId]));
+  }, [selectedId, selectedFloorId]));
 
   const height = Math.max(0, Number(wallHeight.replace(",", ".")) || 0);
   const rate = Math.max(0, Number(pricePerSquareMeter.replace(",", ".")) || 0);
@@ -85,6 +104,7 @@ export default function QuantitiesScreen() {
           ))}
         </View>
       )}
+      {floors.length > 0 ? <View className="mb-4"><SectionTitle>الطابق</SectionTitle><View className="flex-row flex-wrap gap-2">{floors.map(floor => <Pressable key={floor.id} onPress={() => setSelectedFloorId(floor.id)} className={`rounded-xl border px-3 py-2 ${selectedFloorId === floor.id ? "border-[#e8b04b] bg-[#e8b04b22]" : "border-[#34465d] bg-[#111a25]"}`}><Text className={`text-xs font-bold ${selectedFloorId === floor.id ? "text-[#e8b04b]" : "text-[#eef2f7]"}`}>{floor.name}</Text></Pressable>)}</View></View> : null}
       {error ? <Text className="mb-3 text-xs text-[#f59e72]">{error}</Text> : null}
       <View className="mb-5 rounded-3xl border border-[#243448] bg-[#111a25] p-5">
         <Text className="text-xs text-[#8b9bb0]">إجمالي طول الجدران المرسومة</Text>
@@ -121,7 +141,7 @@ export default function QuantitiesScreen() {
       <View className="mb-4 rounded-2xl border border-[#f59e7244] bg-[#f59e7210] p-4">
         <Text className="text-xs leading-5 text-[#f0b58f]">الحصر تقديري: تُخصم مساحة كل باب ونافذة من مجموع مساحة الجدران باستخدام الارتفاع الذي أدخلته. لا يشمل سماكات الجدران أو الهدر أو اللياسة من الجهتين أو بنود الخرسانة والكهرباء والصحي. تأكد أن ارتفاعات الفتحات لا تتجاوز ارتفاع الجدار وأن كل فتحة محسوبة على جدارها الصحيح.</Text>
       </View>
-      <ActionButton icon="grid-outline" onPress={() => selectedId ? router.push({ pathname: "/openings", params: { projectId: selectedId } }) : router.push("/projects")}>{selectedId ? "إدارة الأبواب والنوافذ" : "إنشاء مشروع"}</ActionButton>
+      <ActionButton icon="grid-outline" onPress={() => selectedId ? router.push({ pathname: "/openings", params: { projectId: selectedId, floorId: selectedFloorId } }) : router.push("/projects")}>{selectedId ? "إدارة الأبواب والنوافذ" : "إنشاء مشروع"}</ActionButton>
       <View className="mt-3">
         <ActionButton icon="create-outline" onPress={() => selectedId ? router.push({ pathname: "/studio", params: { projectId: selectedId, mode: "2d" } }) : router.push("/projects")}>{selectedId ? "العودة إلى محرر المشروع" : "إنشاء مشروع"}</ActionButton>
       </View>
