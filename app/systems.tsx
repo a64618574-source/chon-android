@@ -98,8 +98,9 @@ export default function SystemsScreen() {
   }, [activeProjectId, activeFloorId]);
 
   useEffect(() => {
-    setRouteKind(system === "electrical" ? "lighting" : "cold-water");
-  }, [system]);
+    if (system === "electrical" && !["lighting", "power"].includes(routeKind)) setRouteKind("lighting");
+    if (system === "plumbing" && !["cold-water", "hot-water", "drainage"].includes(routeKind)) setRouteKind("cold-water");
+  }, [system, routeKind]);
 
   useEffect(() => {
     if (system === "electrical" && !["light", "outlet", "switch", "distribution-board"].includes(kind)) setKind("light");
