@@ -203,7 +203,12 @@ export default function StudioScreen() {
         return;
       }
       setSelectedFurnitureId(null);
-      const nearestDimension = dimensions.map(dimension => ({ dimension, distance: distanceToSegment(point, { id: dimension.id, start: dimension.start, end: dimension.end }) })).sort((a, b) => a.distance - b.distance)[0];
+      const nearestDimension = dimensions.map(dimension => {
+        const dx = dimension.end.x - dimension.start.x, dy = dimension.end.y - dimension.start.y;
+        const length = Math.hypot(dx, dy) || 1;
+        const ox = -dy / length * dimension.offsetMeters, oy = dx / length * dimension.offsetMeters;
+        return { dimension, distance: distanceToSegment(point, { id: dimension.id, start: { x: dimension.start.x + ox, y: dimension.start.y + oy }, end: { x: dimension.end.x + ox, y: dimension.end.y + oy } }) };
+      }).sort((a, b) => a.distance - b.distance)[0];
       if (nearestDimension && nearestDimension.distance <= 0.35) {
         setSelectedDimensionId(nearestDimension.dimension.id);
         setSelectedWallId(null);
