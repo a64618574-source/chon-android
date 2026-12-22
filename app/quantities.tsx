@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { router } from "expo-router";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { ActionButton, BrandHeader, COLORS, Page, SectionTitle } from "@/components/archon-ui";
 import { getProjects, type ArchonProject } from "@/lib/projects";
@@ -102,7 +103,7 @@ export default function QuantitiesScreen() {
       <View className="mb-4 rounded-2xl border border-[#f59e7244] bg-[#f59e7210] p-4">
         <Text className="text-xs leading-5 text-[#f0b58f]">هذا حصر هندسي أولي لطول الجدران ومساحتها النظرية فقط. لا يخصم الأبواب والنوافذ، ولا يشمل سماكات الجدران أو الهدر أو بنود الخرسانة والكهرباء والصحي. راجع القياسات والأسعار قبل الشراء أو التنفيذ.</Text>
       </View>
-      <ActionButton icon="create-outline" onPress={() => selectedId ? undefined : undefined}>تم ربط الحصر بالمخطط المحدد</ActionButton>
+      <ActionButton icon="create-outline" onPress={() => selectedId ? router.push({ pathname: "/studio", params: { projectId: selectedId, mode: "2d" } }) : router.push("/projects")}>{selectedId ? "العودة إلى محرر المشروع" : "إنشاء مشروع"}</ActionButton>
     </Page>
   );
 }
