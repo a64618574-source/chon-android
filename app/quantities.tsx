@@ -23,7 +23,7 @@ export default function QuantitiesScreen() {
   useEffect(() => {
     let active = true;
     getProjects()
-      .then((items) => {
+      .then(async (items) => {
         if (!active) return;
         setProjects(items);
         setSelectedId(items[0]?.id ?? "");
