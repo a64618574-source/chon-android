@@ -7,6 +7,7 @@ import { getProjectDrawing } from "@/lib/drawings";
 import { getProjectOpenings } from "@/lib/openings";
 import { getProjectFurniture } from "@/lib/furniture";
 import { getProjectDimensions } from "@/lib/dimensions";
+import { getProjectSystems } from "@/lib/systems";
 import { buildPlanDxf } from "@/lib/dxf";
 import { buildPlanPdf } from "@/lib/pdf";
 
@@ -17,7 +18,7 @@ export default function ExportScreen() {
   const [dxf, setDxf] = useState("");
   const [pdf, setPdf] = useState("");
   const [savingFormat, setSavingFormat] = useState<"DXF" | "PDF" | null>(null);
-  const [counts, setCounts] = useState({ walls: 0, openings: 0, furniture: 0, dimensions: 0 });
+  const [counts, setCounts] = useState({ walls: 0, openings: 0, furniture: 0, dimensions: 0, electrical: 0, plumbing: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -27,7 +28,7 @@ export default function ExportScreen() {
     async function load() {
       try {
         if (!activeProjectId) throw new Error("لم يتم تحديد المشروع.");
-        const [drawing, openings, furniture, dimensions] = await Promise.all([
+        const [drawing, openings, furniture, dimensions, systems] = await Promise.all([
           getProjectDrawing(activeProjectId, activeFloorId),
           getProjectOpenings(activeProjectId, activeFloorId),
           getProjectFurniture(activeProjectId, activeFloorId),
@@ -40,11 +41,11 @@ export default function ExportScreen() {
           dimensions,
           drawingName: `ARCHON_${activeFloorId}`,
         });
-        const pdfOutput = buildPlanPdf({ walls: drawing.walls, openings, furniture, dimensions, projectName: `ARCHON ${activeProjectId}`, floorName: activeFloorId });
+        const pdfOutput = buildPlanPdf({ walls: drawing.walls, openings, furniture, dimensions, systems, projectName: `ARCHON ${activeProjectId}`, floorName: activeFloorId });
         if (!alive) return;
         setDxf(output);
         setPdf(pdfOutput);
-        setCounts({ walls: drawing.walls.length, openings: openings.length, furniture: furniture.length, dimensions: dimensions.length });
+        setCounts({ walls: drawing.walls.length, openings: openings.length, furniture: furniture.length, dimensions: dimensions.length, electrical: systems.filter(item => item.system === "electrical").length, plumbing: systems.filter(item => item.system === "plumbing").length });
       } catch (cause) {
         if (alive) setError(cause instanceof Error ? cause.message : "تعذّر تجهيز التصدير.");
       } finally {
@@ -122,7 +123,7 @@ export default function ExportScreen() {
           ["الجدران", counts.walls],
           ["الأبواب والنوافذ", counts.openings],
           ["الأثاث", counts.furniture],
-          ["الأبعاد اليدوية", counts.dimensions],
+          ["الأبعاد اليدوية", counts.dimensions],\n          ["نقاط الكهرباء", counts.electrical],\n          ["نقاط السباكة", counts.plumbing],
         ].map(([label, value]) => (
           <View key={label} className="mb-2 flex-row items-center justify-between border-b border-[#243448] pb-2">
             <Text className="text-sm text-[#b8c4d4]">{label}</Text>
