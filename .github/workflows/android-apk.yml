@@ -3,7 +3,7 @@ name: Build ARCHON Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/android-js-bundle]
 
 jobs:
   build-apk:
@@ -34,9 +34,42 @@ jobs:
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install --clean
 
+      - name: Enable JavaScript bundle in debug APK
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          if not p.exists():
+              raise SystemExit("Generated android/app/build.gradle was not found")
+          s = p.read_text()
+          if re.search(r"(?m)^\\s*debuggableVariants\\s*=", s):
+              s = re.sub(r"(?m)^\\s*debuggableVariants\\s*=.*$", "    debuggableVariants = []", s, count=1)
+          else:
+              m = re.search(r"(?m)^react\\s*\\{", s)
+              if not m:
+                  raise SystemExit("Could not find the React Native react { } configuration block")
+              s = s[:m.end()] + "\\n    debuggableVariants = []" + s[m.end():]
+          p.write_text(s)
+          if not re.search(r"(?m)^\\s*debuggableVariants\\s*=\\s*\\[\\s*\\]", s):
+              raise SystemExit("Failed to configure debug JavaScript bundling")
+          print("Configured React Native to bundle JavaScript in the debug APK.")
+          PY
+
       - name: Build Debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Verify APK contains JavaScript bundle
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          if ! unzip -l "$APK" | grep -q "assets/index.android.bundle"; then
+            echo "::error::APK is missing assets/index.android.bundle; refusing to publish an unusable APK."
+            exit 1
+          fi
+          echo "Verified: APK contains assets/index.android.bundle."
 
       - name: Rename APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk ARCHON-Android-debug.apk
