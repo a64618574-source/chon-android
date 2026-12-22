@@ -21,6 +21,7 @@ import {
   type DrawingPoint,
   type WallSegment,
 } from "@/lib/drawings";
+import { getProjectOpenings, type WallOpening } from "@/lib/openings";
 
 const VIEW_WIDTH = 1000;
 const VIEW_HEIGHT = 700;
@@ -49,6 +50,7 @@ export default function StudioScreen() {
   const activeProjectId = typeof projectId === "string" ? projectId : "";
   const [project, setProject] = useState<ArchonProject | null>(null);
   const [walls, setWalls] = useState<WallSegment[]>([]);
+  const [openings, setOpenings] = useState<WallOpening[]>([]);
   const [pendingPoint, setPendingPoint] = useState<DrawingPoint | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 1, height: 1 });
   const [zoom, setZoom] = useState(1);
@@ -73,14 +75,16 @@ export default function StudioScreen() {
         return;
       }
       try {
-        const [projects, drawing] = await Promise.all([
+        const [projects, drawing, savedOpenings] = await Promise.all([
           getProjects(),
           getProjectDrawing(activeProjectId),
+          getProjectOpenings(activeProjectId),
         ]);
         if (!alive) return;
         const found = projects.find((item) => item.id === activeProjectId) ?? null;
         setProject(found);
         setWalls(drawing.walls);
+        setOpenings(savedOpenings);
         if (!found) setError("لم يتم العثور على المشروع المرتبط بهذا المخطط.");
       } catch {
         if (alive) setError("تعذّر تحميل المخطط من ذاكرة الجهاز.");
@@ -289,6 +293,29 @@ export default function StudioScreen() {
             return (
               <React.Fragment key={wall.id}>
                 <Line x1={x1} y1={y1} x2={x2} y2={y2} stroke={wall.id === selectedWallId ? "#35d0e6" : "#e8b04b"} strokeWidth={wall.id === selectedWallId ? 11 : 7} strokeLinecap="square" />
+                {openings.filter((opening) => opening.wallId === wall.id).map((opening) => {
+                  const length = wallLength(wall);
+                  if (length <= 0) return null;
+                  const dx = (x2 - x1) / length;
+                  const dy = (y2 - y1) / length;
+                  const startDistance = opening.offsetMeters * PIXELS_PER_METER;
+                  const endDistance = (opening.offsetMeters + opening.widthMeters) * PIXELS_PER_METER;
+                  const sx = x1 + dx * startDistance;
+                  const sy = y1 + dy * startDistance;
+                  const ex = x1 + dx * endDistance;
+                  const ey = y1 + dy * endDistance;
+                  const nx = -dy * 7;
+                  const ny = dx * 7;
+                  const markerColor = opening.kind === "door" ? "#f59e72" : "#35d0e6";
+                  return (
+                    <React.Fragment key={opening.id}>
+                      <Line x1={sx} y1={sy} x2={ex} y2={ey} stroke="#0b1420" strokeWidth={12} />
+                      <Line x1={sx + nx} y1={sy + ny} x2={sx - nx} y2={sy - ny} stroke={markerColor} strokeWidth={2.5} />
+                      <Line x1={ex + nx} y1={ey + ny} x2={ex - nx} y2={ey - ny} stroke={markerColor} strokeWidth={2.5} />
+                      <SvgText x={(sx + ex) / 2 - 4} y={(sy + ey) / 2 - 8} fill={markerColor} fontSize={16}>{opening.kind === "door" ? "D" : "W"}</SvgText>
+                    </React.Fragment>
+                  );
+                })}
                 <Circle cx={x1} cy={y1} r={5} fill="#eef2f7" />
                 <Circle cx={x2} cy={y2} r={5} fill="#eef2f7" />
                 <SvgText x={midX + 8} y={midY - 10} fill="#eef2f7" fontSize={19}>{wallLength(wall).toFixed(2)} m</SvgText>
