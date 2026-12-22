@@ -64,6 +64,7 @@ export default function StudioScreen() {
   const [dimensions, setDimensions] = useState<PlanDimension[]>([]);
   const [dimensionStart, setDimensionStart] = useState<DrawingPoint | null>(null);
   const [selectedFurnitureId, setSelectedFurnitureId] = useState<string | null>(null);
+  const [selectedDimensionId, setSelectedDimensionId] = useState<string | null>(null);
   const [catalogType, setCatalogType] = useState(FURNITURE_CATALOG[0].type);
   const [project, setProject] = useState<ArchonProject | null>(null);
   const [walls, setWalls] = useState<WallSegment[]>([]);
@@ -110,6 +111,7 @@ export default function StudioScreen() {
         setDimensions(savedDimensions);
         setDimensionStart(null);
         setSelectedFurnitureId(null);
+        setSelectedDimensionId(null);
         undoRef.current = []; redoRef.current = [];
         setUndoStack([]); setRedoStack([]);
         setWalls(drawing.walls);
@@ -201,6 +203,13 @@ export default function StudioScreen() {
         return;
       }
       setSelectedFurnitureId(null);
+      const nearestDimension = dimensions.map(dimension => ({ dimension, distance: distanceToSegment(point, { id: dimension.id, start: dimension.start, end: dimension.end }) })).sort((a, b) => a.distance - b.distance)[0];
+      if (nearestDimension && nearestDimension.distance <= 0.35) {
+        setSelectedDimensionId(nearestDimension.dimension.id);
+        setSelectedWallId(null);
+        return;
+      }
+      setSelectedDimensionId(null);
       const nearest = wallsRef.current
         .map((wall) => ({ wall, distance: distanceToSegment(point, wall) }))
         .sort((a, b) => a.distance - b.distance)[0];
@@ -248,11 +257,24 @@ export default function StudioScreen() {
 
   const selectedWall = walls.find((wall) => wall.id === selectedWallId) ?? null;
   const selectedFurniture = furniture.find(item => item.id === selectedFurnitureId) ?? null;
+  const selectedDimension = dimensions.find(item => item.id === selectedDimensionId) ?? null;
   const updateFurniture = (updater: (item: FurnitureElement) => FurnitureElement | null) => {
     if (!selectedFurnitureId) return;
     const next = furniture.map(item => item.id === selectedFurnitureId ? updater(item) : item).filter((item): item is FurnitureElement => item !== null);
     setFurniture(next);
     void saveProjectFurniture(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ تعديل الأثاث."));
+  };
+
+  const updateDimension = (updater: (dimension: PlanDimension) => PlanDimension | null) => {
+    if (!selectedDimensionId) return;
+    const next = dimensions.map(item => item.id === selectedDimensionId ? updater(item) : item).filter((item): item is PlanDimension => item !== null);
+    setDimensions(next);
+    if (!next.some(item => item.id === selectedDimensionId)) setSelectedDimensionId(null);
+    void saveProjectDimensions(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ تعديل البُعد الهندسي."));
+  };
+
+  const moveSelectedFurniture = (dx: number, dy: number) => {
+    updateFurniture(item => ({ ...item, x: Math.round((item.x + dx) / GRID_STEP_METERS) * GRID_STEP_METERS, y: Math.round((item.y + dy) / GRID_STEP_METERS) * GRID_STEP_METERS }));
   };
 
   const applyWallLength = () => {
@@ -496,12 +518,26 @@ export default function StudioScreen() {
               <>
                 <Text className="mb-2 text-xs font-bold text-[#c4b5fd]">العنصر المحدد: {selectedFurniture.name}</Text>
                 <View className="flex-row flex-wrap gap-2">
+                  <Pressable onPress={() => moveSelectedFurniture(0, -GRID_STEP_METERS)} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">أعلى 25 سم</Text></Pressable>
+                  <Pressable onPress={() => moveSelectedFurniture(0, GRID_STEP_METERS)} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">أسفل 25 سم</Text></Pressable>
+                  <Pressable onPress={() => moveSelectedFurniture(-GRID_STEP_METERS, 0)} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">يسار 25 سم</Text></Pressable>
+                  <Pressable onPress={() => moveSelectedFurniture(GRID_STEP_METERS, 0)} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">يمين 25 سم</Text></Pressable>
                   <Pressable onPress={() => updateFurniture(item => ({ ...item, rotationDegrees: (item.rotationDegrees + 15) % 360 }))} className="rounded-lg bg-[#6d5aa6] px-3 py-3"><Text className="text-xs font-bold text-white">تدوير 15°</Text></Pressable>
                   <Pressable onPress={() => updateFurniture(item => ({ ...item, widthMeters: Math.min(20, item.widthMeters + 0.1) }))} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">عرض +10 سم</Text></Pressable>
                   <Pressable onPress={() => updateFurniture(item => ({ ...item, widthMeters: Math.max(0.1, item.widthMeters - 0.1) }))} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">عرض -10 سم</Text></Pressable>
                   <Pressable onPress={() => updateFurniture(item => ({ ...item, depthMeters: Math.min(20, item.depthMeters + 0.1) }))} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">عمق +10 سم</Text></Pressable>
                   <Pressable onPress={() => updateFurniture(item => ({ ...item, depthMeters: Math.max(0.1, item.depthMeters - 0.1) }))} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">عمق -10 سم</Text></Pressable>
                   <Pressable onPress={() => updateFurniture(() => null)} className="rounded-lg bg-[#8b3b3b] px-3 py-3"><Text className="text-xs font-bold text-white">حذف</Text></Pressable>
+                </View>
+              </>
+            ) : selectedDimension ? (
+              <>
+                <Text className="mb-2 text-xs font-bold text-[#9ecbd2]">البُعد المحدد • {Math.hypot(selectedDimension.end.x - selectedDimension.start.x, selectedDimension.end.y - selectedDimension.start.y).toFixed(2)} م</Text>
+                <View className="flex-row flex-wrap gap-2">
+                  <Pressable onPress={() => updateDimension(item => ({ ...item, offsetMeters: item.offsetMeters + 0.05 }))} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">إبعاد +5 سم</Text></Pressable>
+                  <Pressable onPress={() => updateDimension(item => ({ ...item, offsetMeters: Math.max(0, item.offsetMeters - 0.05) }))} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">تقريب -5 سم</Text></Pressable>
+                  <Pressable onPress={() => updateDimension(item => ({ ...item, label: `${Math.hypot(item.end.x - item.start.x, item.end.y - item.start.y).toFixed(2)} m` }))} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">إعادة حساب النص</Text></Pressable>
+                  <Pressable onPress={() => updateDimension(() => null)} className="rounded-lg bg-[#8b3b3b] px-3 py-3"><Text className="text-xs font-bold text-white">حذف البُعد</Text></Pressable>
                 </View>
               </>
             ) : selectedWall ? (
