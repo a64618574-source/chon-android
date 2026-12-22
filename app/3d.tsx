@@ -7,7 +7,7 @@ import { getProjectDrawing } from "@/lib/drawings";
 import { getProjectOpenings } from "@/lib/openings";
 import { getProjectFurniture } from "@/lib/furniture";
 import { getProjectFloors } from "@/lib/floors";
-import { buildModel3D, type Model3D, type Point3D } from "@/lib/model3d";
+import { buildModel3D, type Point3D } from "@/lib/model3d";
 
 function darken(hex: string, amount: number) {
   const clean=hex.replace("#","");
@@ -21,7 +21,10 @@ export default function Model3DScreen() {
   const activeProjectId=typeof projectId==="string"?projectId:"";
   const activeFloorId=typeof floorId==="string"?floorId:"ground";
   const {width:windowWidth}=useWindowDimensions();
-  const [model,setModel]=useState<Model3D|null>(null);
+  const [source,setSource]=useState<Parameters<typeof buildModel3D>[0]|null>(null);
+  const [wallHeight,setWallHeight]=useState(2.8);
+  const [wallThickness,setWallThickness]=useState(0.15);
+  const model=useMemo(()=>source?buildModel3D({...source,wallHeightMeters:wallHeight,wallThicknessMeters:wallThickness}):null,[source,wallHeight,wallThickness]);
   const [floorName,setFloorName]=useState("الطابق");
   const [yaw,setYaw]=useState(-35);
   const [loading,setLoading]=useState(true);
@@ -39,10 +42,10 @@ export default function Model3DScreen() {
           getProjectFloors(activeProjectId),
         ]);
         const floor=floors.find(item=>item.id===activeFloorId)??floors[0];
-        const scene=buildModel3D({walls:drawing.walls,openings,furniture,floorElevationMeters:floor?.elevationMeters??0});
+        const sceneInput={walls:drawing.walls,openings,furniture,floorElevationMeters:floor?.elevationMeters??0};
         if(!alive)return;
         setFloorName(floor?.name??"الطابق");
-        setModel(scene);
+        setSource(sceneInput);
       }catch(cause){
         if(alive)setError(cause instanceof Error?cause.message:"تعذّر إنشاء النموذج ثلاثي الأبعاد.");
       }finally{if(alive)setLoading(false);}
@@ -105,8 +108,27 @@ export default function Model3DScreen() {
           <Ionicons name="chevron-forward" size={17} color="#eef2f7"/><Text className="text-xs font-bold text-[#eef2f7]">دوران يمين</Text>
         </Pressable>
       </View>
+      <View className="mt-3 rounded-xl border border-[#34465d] bg-[#111a25] p-3">
+        <Text className="mb-2 text-right text-xs font-bold text-[#eef2f7]">إعدادات أبعاد النموذج</Text>
+        <View className="mb-3 flex-row items-center justify-between">
+          <View className="flex-row items-center gap-2">
+            <Pressable accessibilityLabel="تقليل ارتفاع الجدار" onPress={()=>setWallHeight(value=>Math.max(2,Math.round((value-0.1)*10)/10))} className="h-9 w-9 items-center justify-center rounded-lg bg-[#243448]"><Ionicons name="remove" size={18} color="#eef2f7"/></Pressable>
+            <Text className="w-14 text-center text-sm font-bold text-[#35d0e6]">{wallHeight.toFixed(1)} م</Text>
+            <Pressable accessibilityLabel="زيادة ارتفاع الجدار" onPress={()=>setWallHeight(value=>Math.min(5,Math.round((value+0.1)*10)/10))} className="h-9 w-9 items-center justify-center rounded-lg bg-[#243448]"><Ionicons name="add" size={18} color="#eef2f7"/></Pressable>
+          </View>
+          <Text className="text-xs text-[#aab8c8]">ارتفاع الجدار</Text>
+        </View>
+        <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center gap-2">
+            <Pressable accessibilityLabel="تقليل سماكة الجدار" onPress={()=>setWallThickness(value=>Math.max(0.08,Math.round((value-0.01)*100)/100))} className="h-9 w-9 items-center justify-center rounded-lg bg-[#243448]"><Ionicons name="remove" size={18} color="#eef2f7"/></Pressable>
+            <Text className="w-14 text-center text-sm font-bold text-[#35d0e6]">{(wallThickness*100).toFixed(0)} سم</Text>
+            <Pressable accessibilityLabel="زيادة سماكة الجدار" onPress={()=>setWallThickness(value=>Math.min(0.4,Math.round((value+0.01)*100)/100))} className="h-9 w-9 items-center justify-center rounded-lg bg-[#243448]"><Ionicons name="add" size={18} color="#eef2f7"/></Pressable>
+          </View>
+          <Text className="text-xs text-[#aab8c8]">سماكة الجدار</Text>
+        </View>
+      </View>
       <View className="mt-3 rounded-xl border border-[#35d0e633] bg-[#10202a] p-3">
-        <Text className="text-xs leading-5 text-[#9ecbd2]">هذه معاينة هندسية أولية بإسقاط أيزومتري، وليست بعد محرك 3D تفاعليًا كاملًا. ارتفاع الجدار الافتراضي 2.8 م وسماكته 15 سم. فتحات الأبواب والنوافذ ممثلة كفراغات تقريبية وفق بياناتها المحفوظة.</Text>
+        <Text className="text-xs leading-5 text-[#9ecbd2]">هذه معاينة هندسية أولية بإسقاط أيزومتري، وليست بعد محرك 3D تفاعليًا كاملًا. ارتفاع الجدار وسماكته قابلان للتعديل من الإعدادات أعلاه. فتحات الأبواب والنوافذ ممثلة كفراغات تقريبية وفق بياناتها المحفوظة.</Text>
       </View>
       <Pressable onPress={()=>router.push({pathname:"/(tabs)/studio",params:{projectId:activeProjectId,floorId:activeFloorId}})} className="mt-3 flex-row items-center justify-center gap-2 rounded-xl bg-[#35d0e6] p-4">
         <Ionicons name="pencil" size={17} color="#08121a"/><Text className="font-bold text-[#08121a]">العودة إلى محرر المخطط</Text>
