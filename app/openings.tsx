@@ -139,7 +139,7 @@ export default function OpeningsScreen() {
     const updated = openings.filter((opening) => opening.id !== openingId);
     setSaving(true);
     try {
-      await saveProjectOpenings(activeProjectId, updated);
+      await saveProjectOpenings(activeProjectId, updated, activeFloorId);
       setOpenings(updated);
       setError("");
       setNotice("تم حذف الفتحة.");
