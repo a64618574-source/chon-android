@@ -28,7 +28,7 @@ describe("splitWallsAtOpenings", () => {
   it("ignores invalid/orphan openings and handles rotated walls", () => {
     const vertical = { ...wall, start: { x: 2, y: 1 }, end: { x: 2, y: 5 } };
     const result = splitWallsAtOpenings([vertical], [
-      opening("orphan", 1, 1),
+      { ...opening("orphan", 1, 1), wallId: "missing" },
       { ...opening("bad", 1, -1), wallId: "w1" },
       { ...opening("valid", 1, 2), wallId: "w1" },
     ]);
