@@ -303,7 +303,14 @@ export default function StudioScreen() {
       }
       furnitureDragRef.current = null;
     },
-    onPanResponderTerminate: () => { furnitureDragRef.current = null; },
+    onPanResponderTerminate: () => {
+      const drag = furnitureDragRef.current;
+      if (drag?.moved) {
+        pushUndo(drag.before);
+        void saveProjectFurniture(activeProjectId, activeFloorId, furnitureRef.current).catch(() => setError("تعذّر حفظ موضع الأثاث."));
+      }
+      furnitureDragRef.current = null;
+    },
   }), [activeFloorId, activeProjectId, addPoint, canvasSize.height, canvasSize.width, mode, zoom]);
 
   const selectedWall = walls.find((wall) => wall.id === selectedWallId) ?? null;
@@ -657,7 +664,7 @@ export default function StudioScreen() {
           <Text className="text-xs font-bold text-[#35d0e6]">معاينة ثلاثية الأبعاد</Text>
         </Pressable>
         <View className="rounded-xl border border-[#35d0e633] bg-[#10202a] px-3 py-2">
-          <Text className="text-center text-xs leading-5 text-[#9ecbd2]">{mode === "draw" ? "طريقة الرسم: اضغط نقطة البداية ثم نقطة النهاية. الالتقاط تلقائي كل 25 سم." : mode === "furniture" ? "اختر عنصرًا من المكتبة ثم اضغط على المخطط لإضافته. استخدم وضع التحديد لتدويره وتعديل مقاسه أو حذفه." : mode === "dimension" ? "اضغط نقطتين لإنشاء بُعد يدوي بينهما. القياس بالمتر ويحفظ مع الطابق." : "وضع التحديد: اختر جدارًا أو قطعة أثاث من المخطط لتعديلها."} الأبعاد محفوظة بالمتر.</Text>
+          <Text className="text-center text-xs leading-5 text-[#9ecbd2]">{mode === "draw" ? "طريقة الرسم: اضغط نقطة البداية ثم نقطة النهاية. الالتقاط تلقائي كل 25 سم." : mode === "furniture" ? "اختر عنصرًا من المكتبة ثم اضغط على المخطط لإضافته. استخدم وضع التحديد لتدويره وتعديل مقاسه أو حذفه." : mode === "dimension" ? "اضغط نقطتين لإنشاء بُعد يدوي بينهما. القياس بالمتر ويحفظ مع الطابق." : "وضع التحديد: اضغط على الأثاث واسحبه لتحريكه، أو اختر جدارًا أو بُعدًا لتعديله."} الأبعاد محفوظة بالمتر.</Text>
         </View>
       </View>
     </View>
