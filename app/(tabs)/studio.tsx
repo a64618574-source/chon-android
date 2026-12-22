@@ -14,6 +14,7 @@ import Svg, { Circle, Line, Text as SvgText } from "react-native-svg";
 import { COLORS } from "@/components/archon-ui";
 import { getProjects, type ArchonProject } from "@/lib/projects";
 import {
+  findClosedRooms,
   getProjectDrawing,
   saveProjectDrawing,
   type DrawingPoint,
@@ -153,6 +154,8 @@ export default function StudioScreen() {
   }), []);
 
   const totalLength = walls.reduce((sum, wall) => sum + wallLength(wall), 0);
+  const rooms = useMemo(() => findClosedRooms(walls), [walls]);
+  const totalRoomArea = rooms.reduce((sum, room) => sum + room.areaSquareMeters, 0);
 
   return (
     <View className="flex-1 bg-[#080d14] px-4 pt-3">
@@ -177,6 +180,10 @@ export default function StudioScreen() {
         <View>
           <Text className="text-xs text-[#8b9bb0]">إجمالي الطول</Text>
           <Text className="text-base font-bold text-[#eef2f7]">{totalLength.toFixed(2)} م</Text>
+        </View>
+        <View>
+          <Text className="text-xs text-[#8b9bb0]">الغرف المغلقة</Text>
+          <Text className="text-base font-bold text-[#eef2f7]">{rooms.length} • {totalRoomArea.toFixed(2)} م²</Text>
         </View>
         <View className="items-end">
           <Text className="text-xs text-[#8b9bb0]">الحفظ</Text>
