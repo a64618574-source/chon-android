@@ -118,7 +118,7 @@ export function findClosedRooms(walls: WallSegment[]): DetectedRoom[] {
     const area = Math.abs(twiceArea) / 2;
     if (area > 0.01) {
       rooms.push({
-        id: `room-${rooms.length + 1}`,
+        id: `room-${component.slice().sort().join("|")}`,
         areaSquareMeters: area,
         perimeterMeters: perimeter,
         points: polygon,
