@@ -6,6 +6,7 @@ import { getProjects, type ArchonProject } from "@/lib/projects";
 import { getProjectDrawing } from "@/lib/drawings";
 import { getProjectOpenings, totalOpeningArea } from "@/lib/openings";
 import { getProjectFloors, type ArchonFloor } from "@/lib/floors";
+import { getProjectSystems } from "@/lib/systems";
 
 export default function QuantitiesScreen() {
   const [projects, setProjects] = useState<ArchonProject[]>([]);
@@ -15,6 +16,8 @@ export default function QuantitiesScreen() {
   const [wallLength, setWallLength] = useState(0);
   const [openingCount, setOpeningCount] = useState(0);
   const [openingArea, setOpeningArea] = useState(0);
+  const [electricalCount, setElectricalCount] = useState(0);
+  const [plumbingCount, setPlumbingCount] = useState(0);
   const [wallHeight, setWallHeight] = useState("3");
   const [pricePerSquareMeter, setPricePerSquareMeter] = useState("");
   const [loading, setLoading] = useState(true);
@@ -71,6 +74,8 @@ export default function QuantitiesScreen() {
         setWallLength(total);
         setOpeningCount(openings.length);
         setOpeningArea(totalOpeningArea(openings));
+        setElectricalCount(systems.filter(item => item.system === "electrical").length);
+        setPlumbingCount(systems.filter(item => item.system === "plumbing").length);
         setError("");
       })
       .catch(() => {
@@ -116,6 +121,20 @@ export default function QuantitiesScreen() {
           <Text className="mb-2 mt-4 text-sm font-bold text-[#eef2f7]">سعر المتر المربع (اختياري)</Text>
           <TextInput value={pricePerSquareMeter} onChangeText={setPricePerSquareMeter} keyboardType="decimal-pad" placeholder="أدخل السعر" placeholderTextColor="#718096" className="rounded-xl border border-[#34465d] bg-[#0b1420] px-4 py-3 text-right text-[#eef2f7]" />
         </View>
+      </View>
+      <SectionTitle>حصر الأنظمة</SectionTitle>
+      <View className="mb-3 flex-row gap-3">
+        <View className="flex-1 rounded-2xl border border-[#243448] bg-[#111a25] p-4">
+          <Text className="text-xs text-[#8b9bb0]">نقاط الكهرباء</Text>
+          <Text className="mt-2 text-xl font-bold text-[#e8b04b]">{electricalCount}</Text>
+        </View>
+        <View className="flex-1 rounded-2xl border border-[#243448] bg-[#111a25] p-4">
+          <Text className="text-xs text-[#8b9bb0]">نقاط السباكة</Text>
+          <Text className="mt-2 text-xl font-bold text-[#35d0e6]">{plumbingCount}</Text>
+        </View>
+      </View>
+      <View className="mb-4">
+        <ActionButton icon="git-network-outline" onPress={() => selectedId ? router.push({ pathname: "/systems", params: { projectId: selectedId, floorId: selectedFloorId } }) : router.push("/projects")}>{selectedId ? "إدارة نقاط الكهرباء والسباكة" : "إنشاء مشروع"}</ActionButton>
       </View>
       <SectionTitle>نتائج الحصر الأولي</SectionTitle>
       <View className="mb-3 flex-row gap-3">
