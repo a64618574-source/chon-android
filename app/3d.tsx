@@ -7,6 +7,7 @@ import { getProjectDrawing } from "@/lib/drawings";
 import { getProjectOpenings } from "@/lib/openings";
 import { getProjectFurniture } from "@/lib/furniture";
 import { getProjectFloors } from "@/lib/floors";
+import { getProjectSystems } from "@/lib/systems";
 import { buildModel3D, type Point3D } from "@/lib/model3d";
 
 function darken(hex: string, amount: number) {
@@ -36,14 +37,15 @@ export default function Model3DScreen() {
     async function load(){
       try{
         if(!activeProjectId) throw new Error("لم يتم تحديد المشروع.");
-        const [drawing,openings,furniture,floors]=await Promise.all([
+        const [drawing,openings,furniture,floors,systems]=await Promise.all([
           getProjectDrawing(activeProjectId,activeFloorId),
           getProjectOpenings(activeProjectId,activeFloorId),
           getProjectFurniture(activeProjectId,activeFloorId),
           getProjectFloors(activeProjectId),
+          getProjectSystems(activeProjectId,activeFloorId),
         ]);
         const floor=floors.find(item=>item.id===activeFloorId)??floors[0];
-        const sceneInput={walls:drawing.walls,openings,furniture,floorElevationMeters:floor?.elevationMeters??0};
+        const sceneInput={walls:drawing.walls,openings,furniture,systems,floorElevationMeters:floor?.elevationMeters??0};
         if(!alive)return;
         setFloorName(floor?.name??"الطابق");
         setSource(sceneInput);
@@ -97,10 +99,20 @@ export default function Model3DScreen() {
       <View className="overflow-hidden rounded-2xl border border-[#34465d] bg-[#0b1420]">
         {loading?<View className="h-[440px] items-center justify-center"><Text className="text-sm text-[#8b9bb0]">جارٍ بناء النموذج...</Text></View>
           :drawing&&drawing.faces.length>0?<Svg width="100%" height={440} viewBox={`0 0 ${drawing.width} ${drawing.height}`}>
-            {drawing.faces.map(face=><Polygon key={face.id} points={face.points} fill={face.fill} stroke={face.kind==="wall"?"#526273":face.kind==="floor"?"#40536a":"#25364a"} strokeWidth={0.8} />)}
+            {drawing.faces.map(face=><Polygon key={face.id} points={face.points} fill={face.fill} stroke={face.kind==="wall"?"#526273":face.kind==="floor"?"#40536a":face.kind==="system"?"#f8fafc":"#25364a"} strokeWidth={face.kind==="system"?1.1:0.8} />)}
           </Svg>
           :<View className="h-[440px] items-center justify-center px-8"><Ionicons name="cube-outline" size={48} color="#526273"/><Text className="mt-3 text-center text-sm font-bold text-[#eef2f7]">لا توجد عناصر ثلاثية الأبعاد بعد</Text><Text className="mt-2 text-center text-xs leading-5 text-[#8b9bb0]">أضف جدرانًا أو أثاثًا في محرر 2D ثم ارجع إلى هذه المعاينة.</Text></View>}
       </View>
+      {source ? <View className="mt-3 flex-row gap-2">
+        <View className="flex-1 rounded-xl border border-[#e8b04b55] bg-[#e8b04b12] p-3">
+          <Text className="text-xs text-[#e8b04b]">الكهرباء</Text>
+          <Text className="mt-1 text-lg font-bold text-[#eef2f7]">{source.systems?.filter(item=>item.system==="electrical").length ?? 0} نقطة</Text>
+        </View>
+        <View className="flex-1 rounded-xl border border-[#35d0e655] bg-[#35d0e612] p-3">
+          <Text className="text-xs text-[#35d0e6]">السباكة</Text>
+          <Text className="mt-1 text-lg font-bold text-[#eef2f7]">{source.systems?.filter(item=>item.system==="plumbing").length ?? 0} نقطة</Text>
+        </View>
+      </View> : null}
       <View className="mt-3 flex-row items-center gap-2">
         <Pressable onPress={()=>setYaw(value=>value-15)} className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-[#34465d] bg-[#162235] p-3">
           <Ionicons name="chevron-back" size={17} color="#eef2f7"/><Text className="text-xs font-bold text-[#eef2f7]">دوران يسار</Text>
