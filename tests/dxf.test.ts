@@ -38,8 +38,8 @@ describe("buildPlanDxf", () => {
   it("exports wall, opening, furniture and dimension entities", () => {
     const output = buildPlanDxf({ walls: [wall], openings: [door], furniture: [sofa], dimensions: [dimension] });
     expect(output.match(/0\nLINE\n/g)?.length).toBeGreaterThanOrEqual(9);
-    expect(output).toContain("0\nLINE\n8\nWALLS\n10\n0.0000\n20\n-0.0000\n30\n0\n11\n1.0000");
-    expect(output).toContain("0\nLINE\n8\nWALLS\n10\n1.9000\n20\n-0.0000\n30\n0\n11\n4.0000");
+    expect(output).toContain("0\nLINE\n8\nWALLS\n10\n0.0000\n20\n0.0000\n30\n0\n11\n1.0000");
+    expect(output).toContain("0\nLINE\n8\nWALLS\n10\n1.9000\n20\n0.0000\n30\n0\n11\n4.0000");
     expect(output).toContain("Sofa");
     expect(output).toContain("4.00 m");
   });
