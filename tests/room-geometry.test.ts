@@ -54,6 +54,18 @@ describe("planar room detection", () => {
     ])).toEqual([]);
   });
 
+
+  it("does not count dangling wall branches as part of a room perimeter", () => {
+    const rooms = findPlanRooms([
+      wall("top", 0, 0, 4, 0), wall("right", 4, 0, 4, 3),
+      wall("bottom", 4, 3, 0, 3), wall("left", 0, 3, 0, 0),
+      wall("spur", 2, 0, 2, -2),
+    ]);
+    expect(rooms).toHaveLength(1);
+    expect(rooms[0].areaSquareMeters).toBeCloseTo(12);
+    expect(rooms[0].perimeterMeters).toBeCloseTo(14);
+  });
+
   it("supports a diagonal intersection inside a closed boundary", () => {
     const rooms = findPlanRooms([
       wall("top", 0, 0, 4, 0), wall("right", 4, 0, 4, 4),
