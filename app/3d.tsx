@@ -114,6 +114,16 @@ export default function Model3DScreen() {
           <Text className="mt-1 text-lg font-bold text-[#eef2f7]">{source.systems?.filter(item=>item.system==="plumbing").length ?? 0} نقطة</Text>
         </View>
       </View> : null}
+      {source?.systemRoutes?.length ? <View className="mt-2 flex-row gap-2">
+        <View className="flex-1 rounded-xl border border-[#f5c45155] bg-[#f5c45112] p-3">
+          <Text className="text-xs text-[#f5c451]">مسارات الكهرباء</Text>
+          <Text className="mt-1 text-base font-bold text-[#eef2f7]">{source.systemRoutes.filter(route=>route.system==="electrical").length} مسار</Text>
+        </View>
+        <View className="flex-1 rounded-xl border border-[#54c7b555] bg-[#54c7b512] p-3">
+          <Text className="text-xs text-[#54c7b5]">مسارات السباكة</Text>
+          <Text className="mt-1 text-base font-bold text-[#eef2f7]">{source.systemRoutes.filter(route=>route.system==="plumbing").length} مسار</Text>
+        </View>
+      </View> : null}
       <View className="mt-3 flex-row items-center gap-2">
         <Pressable onPress={()=>setYaw(value=>value-15)} className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-[#34465d] bg-[#162235] p-3">
           <Ionicons name="chevron-back" size={17} color="#eef2f7"/><Text className="text-xs font-bold text-[#eef2f7]">دوران يسار</Text>
