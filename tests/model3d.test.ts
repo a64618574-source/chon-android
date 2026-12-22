@@ -54,4 +54,17 @@ describe("buildModel3D", () => {
     const model = buildModel3D({ walls: [wall], openings: [{ ...door, wallId: "other" }], furniture: [] });
     expect(model.faces).toHaveLength(6);
   });
+  it("supports adjustable wall height and thickness", () => {
+    const model = buildModel3D({ walls: [wall], openings: [], furniture: [], wallHeightMeters: 3.4, wallThicknessMeters: 0.24 });
+    expect(model.wallHeightMeters).toBe(3.4);
+    expect(model.wallThicknessMeters).toBe(0.24);
+    expect(model.bounds.maxZ).toBe(3.4);
+  });
+
+  it("clamps preview wall dimensions to supported bounds", () => {
+    const model = buildModel3D({ walls: [wall], openings: [], furniture: [], wallHeightMeters: 12, wallThicknessMeters: 0.01 });
+    expect(model.wallHeightMeters).toBe(5);
+    expect(model.wallThicknessMeters).toBe(0.08);
+  });
+
 });
