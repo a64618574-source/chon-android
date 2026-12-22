@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { invokeLLM, type Message } from "./_core/llm";
 import { protectedProcedure, router } from "./_core/trpc";
 
@@ -10,7 +11,7 @@ const projectContextSchema = z.object({
     id: z.string().max(100),
     start: pointSchema,
     end: pointSchema,
-  })).max(1500),
+  })).max(300),
   openings: z.array(z.object({
     id: z.string().max(100),
     wallId: z.string().max(100),
@@ -19,21 +20,21 @@ const projectContextSchema = z.object({
     widthMeters: z.number().finite(),
     heightMeters: z.number().finite(),
     sillHeightMeters: z.number().finite(),
-  })).max(1000),
+  })).max(500),
   rooms: z.array(z.object({
     id: z.string().max(100),
     areaSquareMeters: z.number().finite(),
     perimeterMeters: z.number().finite(),
-  })).max(300),
+  })).max(100),
   routes: z.array(z.object({
     id: z.string().max(100),
     system: z.enum(["electrical", "plumbing"]),
     kind: z.string().max(80),
     fromElementId: z.string().max(100),
     toElementId: z.string().max(100),
-    points: z.array(pointSchema).min(2).max(500),
+    points: z.array(pointSchema).min(2).max(100),
     label: z.string().max(100),
-  })).max(1500),
+  })).max(500),
   systems: z.array(z.object({
     id: z.string().max(100),
     system: z.enum(["electrical", "plumbing"]),
@@ -47,7 +48,7 @@ const projectContextSchema = z.object({
 
 const historyMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
-  content: z.string().trim().min(1).max(5000),
+  content: z.string().trim().min(1).max(3000),
 });
 
 const SYSTEM_PROMPT = `أنت ARCHON AI، مساعد هندسي معماري للمساعدة في فهم بيانات مشاريع البناء والتصميم.
@@ -107,7 +108,7 @@ export const assistantRouter = router({
         };
       } catch (error) {
         console.error("[ARCHON AI] Chat request failed", error instanceof Error ? error.message : "unknown error");
-        throw new Error("تعذّر الوصول إلى خدمة الذكاء الاصطناعي حاليًا. تحقق من إعدادات مزود AI ثم أعد المحاولة.");
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذّر الوصول إلى خدمة الذكاء الاصطناعي حاليًا. تحقق من إعدادات مزود AI ثم أعد المحاولة." });
       }
     }),
 });
