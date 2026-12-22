@@ -87,3 +87,104 @@ export async function removeProjectSystemElement(projectId: string, floorId: str
 export function countSystemElements(elements: PlanSystemElement[], system: UtilitySystem): number {
   return elements.filter(item => item.system === system).length;
 }
+
+export type UtilityRouteKind = "power" | "lighting" | "cold-water" | "hot-water" | "drainage";
+export type RoutePoint = { x: number; y: number };
+export type PlanSystemRoute = {
+  id: string;
+  system: UtilitySystem;
+  kind: UtilityRouteKind;
+  fromElementId: string;
+  toElementId: string;
+  points: RoutePoint[];
+  label: string;
+  createdAt: string;
+};
+
+const ROUTE_KEY_PREFIX = "@archon/system-routes/v1/";
+
+export function routeKindSystem(kind: UtilityRouteKind): UtilitySystem {
+  return kind === "power" || kind === "lighting" ? "electrical" : "plumbing";
+}
+
+export function calculateRouteLength(points: RoutePoint[]): number {
+  return points.slice(1).reduce((sum, point, index) =>
+    sum + Math.hypot(point.x - points[index].x, point.y - points[index].y), 0);
+}
+
+export function validateSystemRoute(route: Omit<PlanSystemRoute, "id" | "createdAt">): string | null {
+  if (routeKindSystem(route.kind) !== route.system) return "نوع المسار لا يتوافق مع النظام المحدد.";
+  if (!route.fromElementId || !route.toElementId || route.fromElementId === route.toElementId) {
+    return "اختر نقطتي بداية ونهاية مختلفتين للمسار.";
+  }
+  if (route.points.length < 2 || route.points.length > 100) return "يجب أن يحتوي المسار على نقطتين إلى 100 نقطة.";
+  if (route.points.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y) || Math.abs(point.x) > 1000 || Math.abs(point.y) > 1000)) {
+    return "إحداثيات المسار غير صالحة أو خارج نطاق المخطط.";
+  }
+  if (calculateRouteLength(route.points) <= 0) return "طول المسار يجب أن يكون أكبر من صفر.";
+  if (route.label.trim().length > 40) return "اسم المسار يجب ألا يتجاوز 40 حرفًا.";
+  return null;
+}
+
+function routeStorageKey(projectId: string, floorId = "ground") {
+  return floorId === "ground" ? `${ROUTE_KEY_PREFIX}${projectId}` : `${ROUTE_KEY_PREFIX}${projectId}/${floorId}`;
+}
+
+export async function getProjectSystemRoutes(projectId: string, floorId = "ground"): Promise<PlanSystemRoute[]> {
+  const raw = await AsyncStorage.getItem(routeStorageKey(projectId, floorId));
+  if (!raw) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw new Error("بيانات مسارات الأنظمة المحفوظة غير صالحة.");
+  return parsed as PlanSystemRoute[];
+}
+
+export async function saveProjectSystemRoutes(projectId: string, routes: PlanSystemRoute[], floorId = "ground"): Promise<void> {
+  if (!projectId.trim()) throw new Error("لم يتم تحديد المشروع.");
+  const elements = await getProjectSystems(projectId, floorId);
+  const byId = new Map(elements.map(item => [item.id, item]));
+  for (const route of routes) {
+    const issue = validateSystemRoute(route);
+    if (issue) throw new Error(issue);
+    const from = byId.get(route.fromElementId);
+    const to = byId.get(route.toElementId);
+    if (!from || !to || from.system !== route.system || to.system !== route.system) {
+      throw new Error("نقطتا المسار يجب أن تكونا موجودتين ومن نفس النظام في الطابق نفسه.");
+    }
+    if (!route.id || !route.createdAt) throw new Error("بيانات أحد المسارات غير مكتملة.");
+  }
+  await AsyncStorage.setItem(routeStorageKey(projectId, floorId), JSON.stringify(routes));
+}
+
+export async function addProjectSystemRoute(
+  projectId: string,
+  floorId: string,
+  input: Omit<PlanSystemRoute, "id" | "createdAt" | "points"> & { waypoints?: RoutePoint[] },
+): Promise<PlanSystemRoute[]> {
+  const elements = await getProjectSystems(projectId, floorId);
+  const from = elements.find(item => item.id === input.fromElementId);
+  const to = elements.find(item => item.id === input.toElementId);
+  if (!from || !to || from.system !== input.system || to.system !== input.system) {
+    throw new Error("اختر نقطتي بداية ونهاية موجودتين ومن نفس النظام.");
+  }
+  const points = [{ x: from.x, y: from.y }, ...(input.waypoints ?? []), { x: to.x, y: to.y }];
+  const route = {
+    system: input.system, kind: input.kind, fromElementId: input.fromElementId,
+    toElementId: input.toElementId, points, label: input.label,
+  };
+  const issue = validateSystemRoute(route);
+  if (issue) throw new Error(issue);
+  const current = await getProjectSystemRoutes(projectId, floorId);
+  const next = [...current, {
+    ...route, id: `route-${Date.now().toString(36)}-${current.length}`,
+    createdAt: new Date().toISOString(),
+  }];
+  await saveProjectSystemRoutes(projectId, next, floorId);
+  return next;
+}
+
+export async function removeProjectSystemRoute(projectId: string, floorId: string, id: string): Promise<PlanSystemRoute[]> {
+  const current = await getProjectSystemRoutes(projectId, floorId);
+  const next = current.filter(route => route.id !== id);
+  await saveProjectSystemRoutes(projectId, next, floorId);
+  return next;
+}
