@@ -25,6 +25,15 @@ const projectContextSchema = z.object({
     areaSquareMeters: z.number().finite(),
     perimeterMeters: z.number().finite(),
   })).max(300),
+  routes: z.array(z.object({
+    id: z.string().max(100),
+    system: z.enum(["electrical", "plumbing"]),
+    kind: z.string().max(80),
+    fromElementId: z.string().max(100),
+    toElementId: z.string().max(100),
+    points: z.array(pointSchema).min(2).max(500),
+    label: z.string().max(100),
+  })).max(1500),
   systems: z.array(z.object({
     id: z.string().max(100),
     system: z.enum(["electrical", "plumbing"]),
