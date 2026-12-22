@@ -44,8 +44,8 @@ describe("buildPlanPdf", () => {
 
   it("renders utility routes and includes their extents and counts", () => {
     const output = buildPlanPdf({ walls: [], openings: [], furniture: [], dimensions: [], systemRoutes });
-    expect(output).toContain("E-routes: 1");
-    expect(output).toContain("P-routes: 0");
+    expect(output).toContain("(Electrical routes: 1 | Plumbing routes: 0)");
+    
     expect(output).toContain("(Lighting 2.24m)");
     expect(output.match(/ m .* l S/g)?.length).toBeGreaterThanOrEqual(4);
   });
