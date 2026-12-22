@@ -5,6 +5,7 @@ import {
   PanResponder,
   Pressable,
   Text,
+  TextInput,
   View,
   type GestureResponderEvent,
   type LayoutChangeEvent,
@@ -34,6 +35,15 @@ function snapToGrid(value: number) {
   return Math.round(value / GRID_STEP_METERS) * GRID_STEP_METERS;
 }
 
+function distanceToSegment(point: DrawingPoint, wall: WallSegment) {
+  const dx = wall.end.x - wall.start.x;
+  const dy = wall.end.y - wall.start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared === 0) return Math.hypot(point.x - wall.start.x, point.y - wall.start.y);
+  const projection = Math.max(0, Math.min(1, ((point.x - wall.start.x) * dx + (point.y - wall.start.y) * dy) / lengthSquared));
+  return Math.hypot(point.x - (wall.start.x + projection * dx), point.y - (wall.start.y + projection * dy));
+}
+
 export default function StudioScreen() {
   const { projectId } = useLocalSearchParams<{ projectId?: string }>();
   const activeProjectId = typeof projectId === "string" ? projectId : "";
@@ -42,6 +52,9 @@ export default function StudioScreen() {
   const [pendingPoint, setPendingPoint] = useState<DrawingPoint | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 1, height: 1 });
   const [zoom, setZoom] = useState(1);
+  const [mode, setMode] = useState<"draw" | "select">("draw");
+  const [selectedWallId, setSelectedWallId] = useState<string | null>(null);
+  const [lengthInput, setLengthInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -109,6 +122,19 @@ export default function StudioScreen() {
       y: snapToGrid(svgY / PIXELS_PER_METER),
     };
 
+    if (mode === "select") {
+      const nearest = wallsRef.current
+        .map((wall) => ({ wall, distance: distanceToSegment(point, wall) }))
+        .sort((a, b) => a.distance - b.distance)[0];
+      if (nearest && nearest.distance <= 0.6) {
+        setSelectedWallId(nearest.wall.id);
+        setLengthInput(wallLength(nearest.wall).toFixed(2));
+      } else {
+        setSelectedWallId(null);
+      }
+      return;
+    }
+
     if (!pendingPoint) {
       setPendingPoint(point);
       return;
@@ -131,13 +157,39 @@ export default function StudioScreen() {
     setWalls(nextWalls);
     setPendingPoint(null);
     void persistWalls(nextWalls);
-  }, [activeProjectId, canvasSize.height, canvasSize.width, loading, pendingPoint, persistWalls, project, zoom]);
+  }, [activeProjectId, canvasSize.height, canvasSize.width, loading, mode, pendingPoint, persistWalls, project, zoom]);
 
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => false,
     onPanResponderGrant: (event) => addPoint(event),
   }), [addPoint]);
+
+  const selectedWall = walls.find((wall) => wall.id === selectedWallId) ?? null;
+
+  const applyWallLength = () => {
+    if (!selectedWall || saving) return;
+    const requestedLength = Number(lengthInput.replace(",", "."));
+    if (!Number.isFinite(requestedLength) || requestedLength < 0.1 || requestedLength > 100) {
+      setError("أدخل طولًا بين 0.10 و100 متر.");
+      return;
+    }
+    const dx = selectedWall.end.x - selectedWall.start.x;
+    const dy = selectedWall.end.y - selectedWall.start.y;
+    const currentLength = Math.hypot(dx, dy);
+    if (currentLength === 0) {
+      setError("لا يمكن تعديل جدار طوله صفر.");
+      return;
+    }
+    const scale = requestedLength / currentLength;
+    const nextWalls = wallsRef.current.map((wall) => wall.id === selectedWall.id
+      ? { ...wall, end: { x: selectedWall.start.x + dx * scale, y: selectedWall.start.y + dy * scale } }
+      : wall);
+    wallsRef.current = nextWalls;
+    setWalls(nextWalls);
+    setError("");
+    void persistWalls(nextWalls);
+  };
 
   const handleCanvasLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -236,7 +288,7 @@ export default function StudioScreen() {
             const midY = (y1 + y2) / 2;
             return (
               <React.Fragment key={wall.id}>
-                <Line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#e8b04b" strokeWidth={7} strokeLinecap="square" />
+                <Line x1={x1} y1={y1} x2={x2} y2={y2} stroke={wall.id === selectedWallId ? "#35d0e6" : "#e8b04b"} strokeWidth={wall.id === selectedWallId ? 11 : 7} strokeLinecap="square" />
                 <Circle cx={x1} cy={y1} r={5} fill="#eef2f7" />
                 <Circle cx={x2} cy={y2} r={5} fill="#eef2f7" />
                 <SvgText x={midX + 8} y={midY - 10} fill="#eef2f7" fontSize={19}>{wallLength(wall).toFixed(2)} m</SvgText>
@@ -255,6 +307,44 @@ export default function StudioScreen() {
 
       <View className="pb-3 pt-3">
         <View className="mb-2 flex-row gap-2">
+          <Pressable onPress={() => { setMode("draw"); setSelectedWallId(null); setPendingPoint(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "draw" ? "border-[#e8b04b] bg-[#e8b04b22]" : "border-[#34465d] bg-[#162235]"}`}>
+            <Ionicons name="pencil" size={16} color={mode === "draw" ? COLORS.gold : COLORS.text} />
+            <Text className="text-xs font-bold text-[#eef2f7]">رسم جدار</Text>
+          </Pressable>
+          <Pressable onPress={() => { setMode("select"); setPendingPoint(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "select" ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#162235]"}`}>
+            <Ionicons name="cursor-outline" size={16} color={mode === "select" ? "#35d0e6" : COLORS.text} />
+            <Text className="text-xs font-bold text-[#eef2f7]">تحديد جدار</Text>
+          </Pressable>
+        </View>
+
+        {mode === "select" ? (
+          <View className="mb-2 rounded-xl border border-[#35d0e633] bg-[#10202a] p-3">
+            {selectedWall ? (
+              <>
+                <Text className="mb-2 text-xs font-bold text-[#9ecbd2]">الجدار المحدد • الطول الحالي {wallLength(selectedWall).toFixed(2)} م</Text>
+                <View className="flex-row items-center gap-2">
+                  <TextInput
+                    value={lengthInput}
+                    onChangeText={setLengthInput}
+                    keyboardType="decimal-pad"
+                    placeholder="الطول بالمتر"
+                    placeholderTextColor="#718096"
+                    selectTextOnFocus
+                    className="flex-1 rounded-lg border border-[#34465d] bg-[#0b1420] px-3 py-2 text-base font-bold text-[#eef2f7]"
+                  />
+                  <Pressable onPress={applyWallLength} disabled={saving} className="rounded-lg bg-[#e8b04b] px-4 py-3 disabled:opacity-50">
+                    <Text className="text-xs font-bold text-[#101722]">تطبيق الطول</Text>
+                  </Pressable>
+                </View>
+                <Text className="mt-2 text-[10px] leading-4 text-[#8b9bb0]">يتم تمديد أو تقصير الجدار مع الحفاظ على اتجاهه ونقطة بدايته.</Text>
+              </>
+            ) : (
+              <Text className="text-center text-xs text-[#9ecbd2]">اضغط على أحد الجدران داخل المخطط لتحديده وتعديل طوله.</Text>
+            )}
+          </View>
+        ) : null}
+
+        <View className="mb-2 flex-row gap-2">
           <Pressable onPress={undoLastWall} disabled={!walls.length || saving} className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-[#34465d] bg-[#162235] p-3 opacity-100 disabled:opacity-40">
             <Ionicons name="arrow-undo" size={17} color={COLORS.text} />
             <Text className="text-xs font-bold text-[#eef2f7]">تراجع عن آخر جدار</Text>
@@ -265,7 +355,7 @@ export default function StudioScreen() {
           </Pressable>
         </View>
         <View className="rounded-xl border border-[#35d0e633] bg-[#10202a] px-3 py-2">
-          <Text className="text-center text-xs leading-5 text-[#9ecbd2]">طريقة الرسم: اضغط نقطة البداية ثم نقطة النهاية. الالتقاط تلقائي كل 25 سم، والأبعاد محفوظة بالمتر.</Text>
+          <Text className="text-center text-xs leading-5 text-[#9ecbd2]">{mode === "draw" ? "طريقة الرسم: اضغط نقطة البداية ثم نقطة النهاية. الالتقاط تلقائي كل 25 سم." : "وضع التحديد: اختر جدارًا من المخطط ثم أدخل طوله الجديد بالمتر."} الأبعاد محفوظة بالمتر.</Text>
         </View>
       </View>
     </View>
