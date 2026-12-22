@@ -168,7 +168,21 @@ export default function StudioScreen() {
       y: snapToGrid(svgY / PIXELS_PER_METER),
     };
 
-    if (mode === "dimension") {\n      if (!dimensionStart) setDimensionStart(point);\n      else {\n        const measured = Math.hypot(point.x - dimensionStart.x, point.y - dimensionStart.y);\n        if (measured >= 0.1) {\n          const next = [...dimensions, { id: `dimension-${Date.now().toString(36)}-${dimensions.length}`, start: dimensionStart, end: point, offsetMeters: 0.35, label: `${measured.toFixed(2)} m`, createdAt: new Date().toISOString() }];\n          setDimensions(next);\n          void saveProjectDimensions(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ البُعد الهندسي."));\n        }\n        setDimensionStart(null);\n      }\n      return;\n    }\n\n    if (mode === "furniture") {
+    if (mode === "dimension") {
+      if (!dimensionStart) setDimensionStart(point);
+      else {
+        const measured = Math.hypot(point.x - dimensionStart.x, point.y - dimensionStart.y);
+        if (measured >= 0.1) {
+          const next = [...dimensions, { id: `dimension-${Date.now().toString(36)}-${dimensions.length}`, start: dimensionStart, end: point, offsetMeters: 0.35, label: `${measured.toFixed(2)} m`, createdAt: new Date().toISOString() }];
+          setDimensions(next);
+          void saveProjectDimensions(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ البُعد الهندسي."));
+        }
+        setDimensionStart(null);
+      }
+      return;
+    }
+
+    if (mode === "furniture") {
       const catalogItem = FURNITURE_CATALOG.find(item => item.type === catalogType);
       if (catalogItem) {
         const next = [...furniture, { id: `furniture-${Date.now().toString(36)}-${furniture.length}`, type: catalogItem.type, name: catalogItem.name, x: point.x, y: point.y, widthMeters: catalogItem.widthMeters, depthMeters: catalogItem.depthMeters, rotationDegrees: 0, color: catalogItem.color, createdAt: new Date().toISOString() }];
