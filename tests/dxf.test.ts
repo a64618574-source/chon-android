@@ -4,6 +4,7 @@ import type { WallSegment } from "../lib/drawings";
 import type { WallOpening } from "../lib/openings";
 import type { FurnitureElement } from "../lib/furniture";
 import type { PlanDimension } from "../lib/dimensions";
+import type { PlanSystemElement } from "../lib/systems";
 
 const wall: WallSegment = { id: "w1", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } };
 const door: WallOpening = {
@@ -18,13 +19,17 @@ const dimension: PlanDimension = {
   id: "m1", start: { x: 0, y: 0 }, end: { x: 4, y: 0 }, offsetMeters: 0.35,
   label: "4.00 m", createdAt: new Date(0).toISOString(),
 };
+const systems: PlanSystemElement[] = [
+  { id: "e1", system: "electrical", kind: "light", x: 1, y: 1, rotationDegrees: 0, label: "L1", createdAt: new Date(0).toISOString() },
+  { id: "p1", system: "plumbing", kind: "sink", x: 3, y: 1, rotationDegrees: 90, label: "S1", createdAt: new Date(0).toISOString() },
+];
 
 describe("buildPlanDxf", () => {
   it("writes a DXF 2000 document with metric units and all plan layers", () => {
     const output = buildPlanDxf({ walls: [wall], openings: [door], furniture: [sofa], dimensions: [dimension], drawingName: "Ground Floor" });
     expect(output).toContain("AC1015");
     expect(output).toContain("$INSUNITS\n70\n6");
-    for (const layer of ["WALLS", "DOORS", "WINDOWS", "FURNITURE", "DIMENSIONS"]) {
+    for (const layer of ["WALLS", "DOORS", "WINDOWS", "FURNITURE", "DIMENSIONS", "ELECTRICAL", "PLUMBING"]) {
       expect(output).toContain(`2\n${layer}\n`);
     }
     expect(output.endsWith("0\nEOF\n")).toBe(true);
@@ -46,5 +51,13 @@ describe("buildPlanDxf", () => {
     });
     expect(output).toContain("\\U+0643");
     expect(output).not.toContain("0\nLINE\n8\nDOORS\n");
+  });
+
+  it("exports electrical and plumbing symbols to their own CAD layers", () => {
+    const output = buildPlanDxf({ walls: [], openings: [], furniture: [], dimensions: [], systems });
+    expect(output).toContain("0\nCIRCLE\n8\nELECTRICAL\n");
+    expect(output).toContain("0\nCIRCLE\n8\nPLUMBING\n");
+    expect(output).toContain("L1");
+    expect(output).toContain("S1");
   });
 });

@@ -2,6 +2,7 @@ import type { WallSegment } from "@/lib/drawings";
 import type { WallOpening } from "@/lib/openings";
 import type { FurnitureElement } from "@/lib/furniture";
 import type { PlanDimension } from "@/lib/dimensions";
+import type { PlanSystemElement } from "@/lib/systems";
 
 type Point = { x: number; y: number };
 const safeText = (value: string) => value.replace(/[^\x20-\x7E]/g, " ").replace(/[\\()]/g, "\\$&").slice(0, 90);
@@ -11,6 +12,7 @@ export function buildPlanPdf(input: {
   openings: WallOpening[];
   furniture: FurnitureElement[];
   dimensions: PlanDimension[];
+  systems?: PlanSystemElement[];
   projectName?: string;
   floorName?: string;
 }): string {
@@ -21,6 +23,7 @@ export function buildPlanPdf(input: {
     points.push({ x: item.x + item.widthMeters / 2, y: item.y + item.depthMeters / 2 });
   }
   for (const dimension of input.dimensions) points.push(dimension.start, dimension.end);
+  for (const item of input.systems ?? []) points.push({ x: item.x - 0.12, y: item.y - 0.12 }, { x: item.x + 0.12, y: item.y + 0.12 });
   if (!points.length) points.push({ x: 0, y: 0 }, { x: 1, y: 1 });
   const minX = Math.min(...points.map(p => p.x)), maxX = Math.max(...points.map(p => p.x));
   const minY = Math.min(...points.map(p => p.y)), maxY = Math.max(...points.map(p => p.y));
@@ -56,10 +59,24 @@ export function buildPlanPdf(input: {
     for (let i = 0; i < corners.length; i++) drawLine(corners[i], corners[(i + 1) % corners.length]);
   }
   for (const dimension of input.dimensions) drawLine(dimension.start, dimension.end);
+  for (const item of input.systems ?? []) {
+    const radius = 0.08;
+    const ring = Array.from({ length: 8 }, (_, index) => ({
+      x: item.x + Math.cos(index * Math.PI / 4) * radius,
+      y: item.y + Math.sin(index * Math.PI / 4) * radius,
+    }));
+    for (let i = 0; i < ring.length; i++) drawLine(ring[i], ring[(i + 1) % ring.length]);
+    drawLine({ x: item.x - radius * 0.65, y: item.y }, { x: item.x + radius * 0.65, y: item.y });
+    drawLine({ x: item.x, y: item.y - radius * 0.65 }, { x: item.x, y: item.y + radius * 0.65 });
+    const at = map({ x: item.x + 0.11, y: item.y - 0.08 });
+    commands.push(`BT /F1 5 Tf ${at.x.toFixed(2)} ${at.y.toFixed(2)} Td (${safeText(item.label || item.kind.toUpperCase())}) Tj ET`);
+  }
   const project = safeText(input.projectName || "ARCHON Project");
   const floor = safeText(input.floorName || "Floor");
   const title = safeText(`${project} - ${floor}`);
-  const summary = safeText(`Walls: ${input.walls.length} | Openings: ${input.openings.length} | Furniture: ${input.furniture.length} | Dimensions: ${input.dimensions.length}`);
+  const electricalCount = (input.systems ?? []).filter(item => item.system === "electrical").length;
+  const plumbingCount = (input.systems ?? []).filter(item => item.system === "plumbing").length;
+  const summary = safeText(`Walls: ${input.walls.length} | Openings: ${input.openings.length} | Furniture: ${input.furniture.length} | Dimensions: ${input.dimensions.length} | Electrical: ${electricalCount} | Plumbing: ${plumbingCount}`);
   commands.push("BT /F1 16 Tf 50 800 Td (ARCHON - PLAN EXPORT) Tj ET");
   commands.push(`BT /F1 10 Tf 50 780 Td (${title}) Tj ET`);
   commands.push(`BT /F1 8 Tf 50 765 Td (${summary}) Tj ET`);
