@@ -101,6 +101,14 @@ export default function OpeningsScreen() {
       setError("الفتحة لا تتسع داخل الجدار المحدد. قلّل العرض أو غيّر الإزاحة.");
       return;
     }
+    const requestedEnd = parsedOffset + parsedWidth;
+    const overlaps = openings.some((opening) => opening.wallId === selectedWall.id
+      && parsedOffset < opening.offsetMeters + opening.widthMeters - 0.001
+      && requestedEnd > opening.offsetMeters + 0.001);
+    if (overlaps) {
+      setError("هذه الفتحة تتداخل مع فتحة أخرى على الجدار نفسه. غيّر الإزاحة أو العرض.");
+      return;
+    }
     const next: WallOpening = {
       id: `opening-${Date.now().toString(36)}-${openings.length}`,
       wallId: selectedWall.id,
