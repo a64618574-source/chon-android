@@ -27,6 +27,7 @@ export default function Model3DScreen() {
   const model=useMemo(()=>source?buildModel3D({...source,wallHeightMeters:wallHeight,wallThicknessMeters:wallThickness}):null,[source,wallHeight,wallThickness]);
   const [floorName,setFloorName]=useState("الطابق");
   const [yaw,setYaw]=useState(-35);
+  const [zoom,setZoom]=useState(1);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
 
@@ -67,7 +68,7 @@ export default function Model3DScreen() {
     const minX=Math.min(...projected.map(p=>p.x)),maxX=Math.max(...projected.map(p=>p.x));
     const minY=Math.min(...projected.map(p=>p.y)),maxY=Math.max(...projected.map(p=>p.y));
     const viewWidth=Math.max(1,windowWidth-32),viewHeight=440;
-    const scale=Math.min((viewWidth-64)/Math.max(1,maxX-minX),(viewHeight-80)/Math.max(1,maxY-minY));
+    const scale=Math.min((viewWidth-64)/Math.max(1,maxX-minX),(viewHeight-80)/Math.max(1,maxY-minY))*zoom;
     const offsetX=(viewWidth-(maxX-minX)*scale)/2-minX*scale;
     const offsetY=(viewHeight-(maxY-minY)*scale)/2-minY*scale;
     return {
@@ -78,7 +79,7 @@ export default function Model3DScreen() {
         fill:face.id.endsWith("face-0")?face.color:darken(face.color,face.id.endsWith("face-1")?0.16:0.3),
       })),
     };
-  },[model,yaw,windowWidth]);
+  },[model,yaw,zoom,windowWidth]);
 
   return (
     <View className="flex-1 bg-[#080d14] px-4 pt-3">
@@ -96,7 +97,7 @@ export default function Model3DScreen() {
       <View className="overflow-hidden rounded-2xl border border-[#34465d] bg-[#0b1420]">
         {loading?<View className="h-[440px] items-center justify-center"><Text className="text-sm text-[#8b9bb0]">جارٍ بناء النموذج...</Text></View>
           :drawing&&drawing.faces.length>0?<Svg width="100%" height={440} viewBox={`0 0 ${drawing.width} ${drawing.height}`}>
-            {drawing.faces.map(face=><Polygon key={face.id} points={face.points} fill={face.fill} stroke={face.kind==="wall"?"#526273":"#25364a"} strokeWidth={0.8} />)}
+            {drawing.faces.map(face=><Polygon key={face.id} points={face.points} fill={face.fill} stroke={face.kind==="wall"?"#526273":face.kind==="floor"?"#40536a":"#25364a"} strokeWidth={0.8} />)}
           </Svg>
           :<View className="h-[440px] items-center justify-center px-8"><Ionicons name="cube-outline" size={48} color="#526273"/><Text className="mt-3 text-center text-sm font-bold text-[#eef2f7]">لا توجد عناصر ثلاثية الأبعاد بعد</Text><Text className="mt-2 text-center text-xs leading-5 text-[#8b9bb0]">أضف جدرانًا أو أثاثًا في محرر 2D ثم ارجع إلى هذه المعاينة.</Text></View>}
       </View>
@@ -106,6 +107,19 @@ export default function Model3DScreen() {
         </Pressable>
         <Pressable onPress={()=>setYaw(value=>value+15)} className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-[#34465d] bg-[#162235] p-3">
           <Ionicons name="chevron-forward" size={17} color="#eef2f7"/><Text className="text-xs font-bold text-[#eef2f7]">دوران يمين</Text>
+        </Pressable>
+      </View>
+      <View className="mt-3 flex-row items-center gap-2">
+        <Pressable accessibilityLabel="تصغير النموذج" onPress={()=>setZoom(value=>Math.max(0.6,Number((value-0.2).toFixed(1))))} disabled={zoom<=0.6} className="h-10 w-10 items-center justify-center rounded-xl border border-[#34465d] bg-[#162235] disabled:opacity-40">
+          <Ionicons name="remove" size={19} color="#eef2f7"/>
+        </Pressable>
+        <Text className="flex-1 text-center text-xs font-bold text-[#aab8c8]">تكبير {Math.round(zoom*100)}%</Text>
+        <Pressable accessibilityLabel="تكبير النموذج" onPress={()=>setZoom(value=>Math.min(2.4,Number((value+0.2).toFixed(1))))} disabled={zoom>=2.4} className="h-10 w-10 items-center justify-center rounded-xl border border-[#34465d] bg-[#162235] disabled:opacity-40">
+          <Ionicons name="add" size={19} color="#eef2f7"/>
+        </Pressable>
+        <Pressable onPress={()=>{setZoom(1);setYaw(-35);}} className="h-10 flex-row items-center justify-center gap-1 rounded-xl border border-[#34465d] bg-[#162235] px-3">
+          <Ionicons name="refresh" size={15} color="#35d0e6"/>
+          <Text className="text-xs font-bold text-[#eef2f7]">إعادة ضبط</Text>
         </Pressable>
       </View>
       <View className="mt-3 rounded-xl border border-[#34465d] bg-[#111a25] p-3">
@@ -128,7 +142,7 @@ export default function Model3DScreen() {
         </View>
       </View>
       <View className="mt-3 rounded-xl border border-[#35d0e633] bg-[#10202a] p-3">
-        <Text className="text-xs leading-5 text-[#9ecbd2]">هذه معاينة هندسية أولية بإسقاط أيزومتري، وليست بعد محرك 3D تفاعليًا كاملًا. ارتفاع الجدار وسماكته قابلان للتعديل من الإعدادات أعلاه. فتحات الأبواب والنوافذ ممثلة كفراغات تقريبية وفق بياناتها المحفوظة.</Text>
+        <Text className="text-xs leading-5 text-[#9ecbd2]">هذه معاينة هندسية أولية بإسقاط أيزومتري مع أرضية مرئية وتحكم بالتدوير والتكبير، وليست بعد محرك 3D تفاعليًا كاملًا. ارتفاع الجدار وسماكته قابلان للتعديل من الإعدادات أعلاه. فتحات الأبواب والنوافذ ممثلة كفراغات تقريبية وفق بياناتها المحفوظة.</Text>
       </View>
       <Pressable onPress={()=>router.push({pathname:"/(tabs)/studio",params:{projectId:activeProjectId,floorId:activeFloorId}})} className="mt-3 flex-row items-center justify-center gap-2 rounded-xl bg-[#35d0e6] p-4">
         <Ionicons name="pencil" size={17} color="#08121a"/><Text className="font-bold text-[#08121a]">العودة إلى محرر المخطط</Text>
