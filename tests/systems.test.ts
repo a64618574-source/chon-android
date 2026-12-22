@@ -76,10 +76,10 @@ describe("utility route geometry", () => {
 
   it("accepts valid routes and rejects invalid endpoints, points and systems", () => {
     expect(validateSystemRoute(route())).toBeNull();
-    expect(validateSystemRoute(route({ toElementId: "a" })).toContain("مختلفتين");
-    expect(validateSystemRoute(route({ system: "plumbing" })).toContain("لا يتوافق");
-    expect(validateSystemRoute(route({ points: [{ x: 0, y: 0 }] })).toContain("نقطتين");
-    expect(validateSystemRoute(route({ points: [{ x: 0, y: 0 }, { x: Number.NaN, y: 1 }] })).toContain("إحداثيات");
-    expect(validateSystemRoute(route({ points: [{ x: 1, y: 1 }, { x: 1, y: 1 }] })).toContain("أكبر من صفر");
+    expect(validateSystemRoute(route({ toElementId: "a" }))).toContain("مختلفتين");
+    expect(validateSystemRoute(route({ system: "plumbing" }))).toContain("لا يتوافق");
+    expect(validateSystemRoute(route({ points: [{ x: 0, y: 0 }] }))).toContain("نقطتين");
+    expect(validateSystemRoute(route({ points: [{ x: 0, y: 0 }, { x: Number.NaN, y: 1 }] }))).toContain("إحداثيات");
+    expect(validateSystemRoute(route({ points: [{ x: 1, y: 1 }, { x: 1, y: 1 }] }))).toContain("أكبر من صفر");
   });
 });
