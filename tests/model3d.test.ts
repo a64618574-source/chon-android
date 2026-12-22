@@ -3,7 +3,7 @@ import { buildModel3D } from "../lib/model3d";
 import type { WallSegment } from "../lib/drawings";
 import type { WallOpening } from "../lib/openings";
 import type { FurnitureElement } from "../lib/furniture";
-import type { PlanSystemElement } from "../lib/systems";
+import type { PlanSystemElement, PlanSystemRoute } from "../lib/systems";
 
 const wall: WallSegment = {
   id: "wall-a",
@@ -63,6 +63,19 @@ describe("buildModel3D", () => {
     expect(markers.some(face => face.color === "#35d0e6")).toBe(true);
     expect(model.bounds.minZ).toBeCloseTo(1.99);
     expect(model.bounds.maxZ).toBeCloseTo(2.14);
+  });
+
+  it("renders electrical and plumbing route segments as distinct 3D ribbons", () => {
+    const systemRoutes: PlanSystemRoute[] = [
+      { id: "er1", system: "electrical", kind: "lighting", fromElementId: "a", toElementId: "b", points: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }], label: "Lighting", createdAt: new Date(0).toISOString() },
+      { id: "pr1", system: "plumbing", kind: "cold-water", fromElementId: "c", toElementId: "d", points: [{ x: 0, y: 1 }, { x: 2, y: 1 }], label: "Cold water", createdAt: new Date(0).toISOString() },
+    ];
+    const model = buildModel3D({ walls: [], openings: [], furniture: [], systemRoutes, floorElevationMeters: 2 });
+    const routes = model.faces.filter(face => face.kind === "route");
+    expect(routes).toHaveLength(18);
+    expect(routes.some(face => face.color === "#f5c451")).toBe(true);
+    expect(routes.some(face => face.color === "#54c7b5")).toBe(true);
+    expect(model.bounds.maxZ).toBeCloseTo(2.245);
   });
 
   it("ignores openings that belong to other walls", () => {
