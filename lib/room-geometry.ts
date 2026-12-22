@@ -109,6 +109,34 @@ export function findPlanRooms(walls: WallSegment[]): PlanRoom[] {
     }
   }
 
+  // Remove bridge edges: a dangling wall cannot bound a room and must not inflate its perimeter.
+  const discovery = new Map<string, number>();
+  const low = new Map<string, number>();
+  const bridges = new Set<string>();
+  let clock = 0;
+  const edgeIdentity = (a: string, b: string) => a < b ? `${a}|${b}` : `${b}|${a}`;
+  const visit = (current: string, parent: string | null) => {
+    clock += 1;
+    discovery.set(current, clock);
+    low.set(current, clock);
+    for (const next of adjacency.get(current) ?? []) {
+      if (next === parent) continue;
+      if (!discovery.has(next)) {
+        visit(next, current);
+        low.set(current, Math.min(low.get(current)!, low.get(next)!));
+        if (low.get(next)! > discovery.get(current)!) bridges.add(edgeIdentity(current, next));
+      } else {
+        low.set(current, Math.min(low.get(current)!, discovery.get(next)!));
+      }
+    }
+  };
+  for (const key of adjacency.keys()) if (!discovery.has(key)) visit(key, null);
+  for (const edge of bridges) {
+    const [a, b] = edge.split("|");
+    adjacency.get(a)?.delete(b);
+    adjacency.get(b)?.delete(a);
+  }
+
   const orderedNeighbors = new Map<string, string[]>();
   for (const [key, neighbors] of adjacency) {
     const origin = points.get(key)!;
