@@ -231,6 +231,7 @@ export default function StudioScreen() {
     }
 
     if (mode === "system") {
+      pushUndo();
       const next = [...systemsRef.current, { id:`system-${Date.now().toString(36)}-${systemsRef.current.length}`, system:systemForKind(systemKind), kind:systemKind, x:point.x, y:point.y, rotationDegrees:0, label:SYSTEM_LABEL[systemKind], createdAt:new Date().toISOString() }];
       systemsRef.current=next; setSystems(next); setSelectedSystemId(next[next.length-1].id);
       void saveProjectSystems(activeProjectId,next,activeFloorId).catch(()=>setError("تعذّر حفظ رمز النظام.")); return;
