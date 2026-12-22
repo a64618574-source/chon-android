@@ -46,15 +46,15 @@ jobs:
           if not p.exists():
               raise SystemExit("Generated android/app/build.gradle was not found")
           s = p.read_text()
-          if re.search(r"(?m)^\\s*debuggableVariants\\s*=", s):
-              s = re.sub(r"(?m)^\\s*debuggableVariants\\s*=.*$", "    debuggableVariants = []", s, count=1)
+          if re.search(r"(?m)^\s*debuggableVariants\s*=", s):
+              s = re.sub(r"(?m)^\s*debuggableVariants\s*=.*$", "    debuggableVariants = []", s, count=1)
           else:
-              m = re.search(r"(?m)^react\\s*\\{", s)
+              m = re.search(r"(?m)^react\s*\{", s)
               if not m:
                   raise SystemExit("Could not find the React Native react { } configuration block")
-              s = s[:m.end()] + "\\n    debuggableVariants = []" + s[m.end():]
+              s = s[:m.end()] + "\n    debuggableVariants = []" + s[m.end():]
           p.write_text(s)
-          if not re.search(r"(?m)^\\s*debuggableVariants\\s*=\\s*\\[\\s*\\]", s):
+          if not re.search(r"(?m)^\s*debuggableVariants\s*=\s*\[\s*\]", s):
               raise SystemExit("Failed to configure debug JavaScript bundling")
           print("Configured React Native to bundle JavaScript in the debug APK.")
           PY
