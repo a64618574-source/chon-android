@@ -4,6 +4,9 @@ import {
   calculateRouteLength,
   routeKindSystem,
   validateSystemRoute,
+  syncRoutesWithElementUpdate,
+  removeRoutesForElement,
+  analyzeUtilityPlan,
   systemForKind,
   validateSystemElement,
   type PlanSystemElement,
@@ -83,3 +86,48 @@ describe("utility route geometry", () => {
     expect(validateSystemRoute(route({ points: [{ x: 1, y: 1 }, { x: 1, y: 1 }] }))).toContain("أكبر من صفر");
   });
 });
+
+
+describe("utility system editing and plan audit", () => {
+  const elements: PlanSystemElement[] = [
+    { ...element({ x: 1, y: 2 }), id: "a", createdAt: "2026-01-01" },
+    { ...element({ kind: "outlet", x: 5, y: 2 }), id: "b", createdAt: "2026-01-01" },
+    { ...element({ system: "plumbing", kind: "sink", x: 0, y: 4 }), id: "p1", createdAt: "2026-01-01" },
+  ];
+  const routes = [{
+    id: "r1", system: "electrical" as const, kind: "lighting" as const,
+    fromElementId: "a", toElementId: "b",
+    points: [{ x: 1, y: 2 }, { x: 3, y: 3 }, { x: 5, y: 2 }],
+    label: "Main", createdAt: "2026-01-01",
+  }];
+
+  it("moves route endpoints when a connected system element is edited", () => {
+    const updated = syncRoutesWithElementUpdate(routes, "a", { x: 2.5, y: 4, system: "electrical" });
+    expect(updated[0].points[0]).toEqual({ x: 2.5, y: 4 });
+    expect(updated[0].points[2]).toEqual({ x: 5, y: 2 });
+    expect(updated[0].points[1]).toEqual({ x: 3, y: 3 });
+  });
+
+  it("removes routes connected to a deleted element but preserves unrelated routes", () => {
+    const plumbingRoute = { ...routes[0], id: "r2", system: "plumbing" as const, kind: "cold-water" as const, fromElementId: "p1", toElementId: "p2" };
+    expect(removeRoutesForElement([...routes, plumbingRoute], "a").map(route => route.id)).toEqual(["r2"]);
+  });
+
+  it("summarizes item counts and route lengths without reporting valid connections", () => {
+    const audit = analyzeUtilityPlan(elements, routes);
+    expect(audit.elementCounts.light).toBe(1);
+    expect(audit.elementCounts.outlet).toBe(1);
+    expect(audit.routeCounts.lighting).toBe(1);
+    expect(audit.totalRouteLengthMeters.electrical).toBeCloseTo(Math.sqrt(13) + Math.sqrt(13));
+    expect(audit.issues).toEqual([]);
+  });
+
+  it("reports missing endpoints and route endpoint drift", () => {
+    const missing = { ...routes[0], id: "missing", toElementId: "gone" };
+    const drift = { ...routes[0], id: "drift", points: [{ x: 9, y: 9 }, { x: 5, y: 2 }] };
+    const audit = analyzeUtilityPlan(elements, [missing, drift]);
+    expect(audit.issues.map(issue => issue.code)).toContain("missing-endpoint");
+    expect(audit.issues.map(issue => issue.code)).toContain("endpoint-drift");
+  });
+});
+
