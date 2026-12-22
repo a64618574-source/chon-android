@@ -65,3 +65,6 @@ Thumbs.db
 
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
+
+# Temporary external handoff package
+ARCHON_ANDROID_GEMINI_UPLOAD.zip

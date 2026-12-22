@@ -1,0 +1,7 @@
+import { router } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { Pressable, Text, View } from "react-native";
+import { BrandHeader, COLORS, Page, SectionTitle } from "@/components/archon-ui";
+
+const projects = [{ name: "فيلا النخيل", meta: "عمارة • طابقان • 286 م²", status: "قيد العمل" }, { name: "شقة الاستوديو", meta: "تصميم داخلي • مسودة", status: "مسودة" }, { name: "ملحق الضيافة", meta: "مخطط أولي • يحتاج مراجعة", status: "مسودة" }];
+export default function ProjectsScreen() { return <Page><BrandHeader title="مشاريعي" subtitle="مشاريع محلية قابلة للمزامنة" /><Pressable className="mb-5 flex-row items-center justify-center gap-2 rounded-2xl bg-[#e8b04b] p-4" onPress={() => router.push("/studio?mode=new")}><Ionicons name="add" size={20} color="#1c1303" /><Text className="font-bold text-[#1c1303]">إنشاء مشروع جديد</Text></Pressable><SectionTitle>المشاريع الأخيرة</SectionTitle>{projects.map((p) => <Pressable key={p.name} className="mb-3 flex-row items-center gap-3 rounded-2xl border border-[#243448] bg-[#111a25] p-4" onPress={() => router.push("/studio?mode=2d")}><View className="h-12 w-12 items-center justify-center rounded-2xl bg-[#35d0e622]"><Ionicons name="layers-outline" size={23} color={COLORS.cyan} /></View><View className="flex-1"><Text className="font-bold text-[#eef2f7]">{p.name}</Text><Text className="mt-1 text-xs text-[#8b9bb0]">{p.meta}</Text></View><Text className="text-xs text-[#e8b04b]">{p.status}</Text></Pressable>)}</Page>; }
