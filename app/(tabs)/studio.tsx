@@ -26,14 +26,17 @@ import { getProjectFloors, type ArchonFloor } from "@/lib/floors";
 import { DEFAULT_DRAWING_LAYERS, getDrawingLayers, saveDrawingLayers, type DrawingLayerId, type DrawingLayerSettings } from "@/lib/drawing-layers";
 import { FURNITURE_CATALOG, getProjectFurniture, saveProjectFurniture, type FurnitureElement } from "@/lib/furniture";
 import { getProjectDimensions, saveProjectDimensions, type PlanDimension } from "@/lib/dimensions";
+import { getProjectSystems, saveProjectSystems, type PlanSystemElement, type SystemElementKind, systemForKind } from "@/lib/systems";
 
 const VIEW_WIDTH = 1000;
 const VIEW_HEIGHT = 700;
 const PIXELS_PER_METER = 40;
 const GRID_STEP_METERS = 0.25;
 
-type EditorSnapshot = { walls: WallSegment[]; furniture: FurnitureElement[]; dimensions: PlanDimension[]; openings: WallOpening[] };
+type EditorSnapshot = { walls: WallSegment[]; furniture: FurnitureElement[]; dimensions: PlanDimension[]; openings: WallOpening[]; systems: PlanSystemElement[] };
 type FurnitureDrag = { id: string; originX: number; originY: number; before: EditorSnapshot; moved: boolean };
+const SYSTEM_LABEL: Record<SystemElementKind, string> = { light:"إنارة",outlet:"مقبس",switch:"مفتاح","distribution-board":"لوحة توزيع",sink:"مغسلة",toilet:"مرحاض",shower:"دش","floor-drain":"مصرف","water-heater":"سخان" };
+const SYSTEM_GLYPH: Record<SystemElementKind, string> = { light:"✦",outlet:"⊙",switch:"S","distribution-board":"DB",sink:"م",toilet:"WC",shower:"SH","floor-drain":"FD","water-heater":"WH" };
 
 function wallLength(wall: WallSegment) {
   return Math.hypot(wall.end.x - wall.start.x, wall.end.y - wall.start.y);
@@ -65,6 +68,9 @@ export default function StudioScreen() {
   const [layersOpen, setLayersOpen] = useState(false);
   const [furniture, setFurniture] = useState<FurnitureElement[]>([]);
   const [dimensions, setDimensions] = useState<PlanDimension[]>([]);
+  const [systems, setSystems] = useState<PlanSystemElement[]>([]);
+  const [systemKind, setSystemKind] = useState<SystemElementKind>("light");
+  const [selectedSystemId, setSelectedSystemId] = useState<string | null>(null);
   const [dimensionStart, setDimensionStart] = useState<DrawingPoint | null>(null);
   const [selectedFurnitureId, setSelectedFurnitureId] = useState<string | null>(null);
   const [selectedDimensionId, setSelectedDimensionId] = useState<string | null>(null);
@@ -75,7 +81,7 @@ export default function StudioScreen() {
   const [pendingPoint, setPendingPoint] = useState<DrawingPoint | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 1, height: 1 });
   const [zoom, setZoom] = useState(1);
-  const [mode, setMode] = useState<"draw" | "select" | "furniture" | "dimension">("draw");
+  const [mode, setMode] = useState<"draw" | "select" | "furniture" | "dimension" | "system">("draw");
   const [selectedWallId, setSelectedWallId] = useState<string | null>(null);
   const [lengthInput, setLengthInput] = useState("");
   const [loading, setLoading] = useState(true);
@@ -85,6 +91,7 @@ export default function StudioScreen() {
   const furnitureRef = useRef<FurnitureElement[]>([]);
   const dimensionsRef = useRef<PlanDimension[]>([]);
   const openingsRef = useRef<WallOpening[]>([]);
+  const systemsRef = useRef<PlanSystemElement[]>([]);
   const furnitureDragRef = useRef<FurnitureDrag | null>(null);
 
   useEffect(() => {
@@ -93,12 +100,13 @@ export default function StudioScreen() {
   useEffect(() => { furnitureRef.current = furniture; }, [furniture]);
   useEffect(() => { dimensionsRef.current = dimensions; }, [dimensions]);
   useEffect(() => { openingsRef.current = openings; }, [openings]);
+  useEffect(() => { systemsRef.current = systems; }, [systems]);
 
   const getEditorSnapshot = (): EditorSnapshot => ({
     walls: wallsRef.current.map(item => ({ ...item, start: { ...item.start }, end: { ...item.end } })),
     furniture: furnitureRef.current.map(item => ({ ...item })),
     dimensions: dimensionsRef.current.map(item => ({ ...item, start: { ...item.start }, end: { ...item.end } })),
-    openings: openingsRef.current.map(item => ({ ...item })),
+    openings: openingsRef.current.map(item => ({ ...item })), systems: systemsRef.current.map(item => ({ ...item })),
   });
   const pushUndo = (snapshot: EditorSnapshot = getEditorSnapshot()) => {
     undoRef.current = [...undoRef.current.slice(-49), snapshot];
@@ -116,7 +124,7 @@ export default function StudioScreen() {
         return;
       }
       try {
-        const [projects, drawing, savedOpenings, savedFloors, savedLayers, savedFurniture, savedDimensions] = await Promise.all([
+        const [projects, drawing, savedOpenings, savedFloors, savedLayers, savedFurniture, savedDimensions, savedSystems] = await Promise.all([
           getProjects(),
           getProjectDrawing(activeProjectId, activeFloorId),
           getProjectOpenings(activeProjectId, activeFloorId),
@@ -124,6 +132,7 @@ export default function StudioScreen() {
           getDrawingLayers(activeProjectId, activeFloorId),
           getProjectFurniture(activeProjectId, activeFloorId),
           getProjectDimensions(activeProjectId, activeFloorId),
+          getProjectSystems(activeProjectId, activeFloorId),
         ]);
         if (!alive) return;
         const found = projects.find((item) => item.id === activeProjectId) ?? null;
@@ -132,6 +141,7 @@ export default function StudioScreen() {
         setLayers(savedLayers);
         setFurniture(savedFurniture); furnitureRef.current = savedFurniture;
         setDimensions(savedDimensions); dimensionsRef.current = savedDimensions;
+        setSystems(savedSystems); systemsRef.current = savedSystems; setSelectedSystemId(null);
         setDimensionStart(null);
         setSelectedFurnitureId(null);
         setSelectedDimensionId(null);
@@ -220,8 +230,17 @@ export default function StudioScreen() {
       return;
     }
 
+    if (mode === "system") {
+      pushUndo();
+      const next = [...systemsRef.current, { id:`system-${Date.now().toString(36)}-${systemsRef.current.length}`, system:systemForKind(systemKind), kind:systemKind, x:point.x, y:point.y, rotationDegrees:0, label:SYSTEM_LABEL[systemKind], createdAt:new Date().toISOString() }];
+      systemsRef.current=next; setSystems(next); setSelectedSystemId(next[next.length-1].id);
+      void saveProjectSystems(activeProjectId,next,activeFloorId).catch(()=>setError("تعذّر حفظ رمز النظام.")); return;
+    }
     if (mode === "select") {
       setSelectedDimensionId(null);
+      const nearestSystem = systemsRef.current.map(item=>({item,distance:Math.hypot(point.x-item.x,point.y-item.y)})).sort((a,b)=>a.distance-b.distance)[0];
+      if(nearestSystem && nearestSystem.distance<=0.55){setSelectedSystemId(nearestSystem.item.id);setSelectedFurnitureId(null);setSelectedWallId(null);return;}
+      setSelectedSystemId(null);
       const nearestFurniture = furniture.map(item => ({ item, distance: Math.hypot(point.x - item.x, point.y - item.y) })).sort((a,b) => a.distance - b.distance)[0];
       if (nearestFurniture && nearestFurniture.distance <= Math.max(nearestFurniture.item.widthMeters, nearestFurniture.item.depthMeters) / 2 + 0.25) {
         setSelectedFurnitureId(nearestFurniture.item.id);
@@ -316,6 +335,7 @@ export default function StudioScreen() {
   const selectedWall = walls.find((wall) => wall.id === selectedWallId) ?? null;
   const selectedFurniture = furniture.find(item => item.id === selectedFurnitureId) ?? null;
   const selectedDimension = dimensions.find(item => item.id === selectedDimensionId) ?? null;
+  const selectedSystem = systems.find(item => item.id === selectedSystemId) ?? null;
   const updateFurniture = (updater: (item: FurnitureElement) => FurnitureElement | null) => {
     if (!selectedFurnitureId) return;
     pushUndo();
@@ -332,6 +352,9 @@ export default function StudioScreen() {
     if (!next.some(item => item.id === selectedDimensionId)) setSelectedDimensionId(null);
     void saveProjectDimensions(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ تعديل البُعد الهندسي."));
   };
+
+  const updateSelectedSystem=(updater:(item:PlanSystemElement)=>PlanSystemElement|null)=>{if(!selectedSystemId)return;pushUndo();const next=systemsRef.current.map(item=>item.id===selectedSystemId?updater(item):item).filter((item):item is PlanSystemElement=>item!==null);systemsRef.current=next;setSystems(next);if(!next.some(item=>item.id===selectedSystemId))setSelectedSystemId(null);void saveProjectSystems(activeProjectId,next,activeFloorId).catch(()=>setError("تعذّر حفظ تعديل رمز النظام."));};
+  const moveSelectedSystem=(dx:number,dy:number)=>updateSelectedSystem(item=>({...item,x:snapToGrid(item.x+dx),y:snapToGrid(item.y+dy)}));
 
   const moveSelectedFurniture = (dx: number, dy: number) => {
     updateFurniture(item => ({ ...item, x: Math.round((item.x + dx) / GRID_STEP_METERS) * GRID_STEP_METERS, y: Math.round((item.y + dy) / GRID_STEP_METERS) * GRID_STEP_METERS }));
@@ -368,8 +391,8 @@ export default function StudioScreen() {
   };
 
   const restoreEditorSnapshot = async (snapshot: EditorSnapshot) => {
-    wallsRef.current = snapshot.walls; furnitureRef.current = snapshot.furniture; dimensionsRef.current = snapshot.dimensions; openingsRef.current = snapshot.openings;
-    setWalls(snapshot.walls); setFurniture(snapshot.furniture); setDimensions(snapshot.dimensions); setOpenings(snapshot.openings);
+    wallsRef.current = snapshot.walls; furnitureRef.current = snapshot.furniture; dimensionsRef.current = snapshot.dimensions; openingsRef.current = snapshot.openings; systemsRef.current=snapshot.systems;
+    setWalls(snapshot.walls); setFurniture(snapshot.furniture); setDimensions(snapshot.dimensions); setOpenings(snapshot.openings); setSystems(snapshot.systems);
     setPendingPoint(null); setDimensionStart(null); setSelectedFurnitureId(null); setSelectedDimensionId(null); setSelectedWallId(null);
     setSaving(true);
     try {
@@ -378,6 +401,7 @@ export default function StudioScreen() {
         saveProjectFurniture(activeProjectId, activeFloorId, snapshot.furniture),
         saveProjectDimensions(activeProjectId, activeFloorId, snapshot.dimensions),
         saveProjectOpenings(activeProjectId, snapshot.openings, activeFloorId),
+        saveProjectSystems(activeProjectId,snapshot.systems,activeFloorId),
       ]);
       setError("");
     } catch { setError("تعذّر حفظ حالة التراجع أو الإعادة."); }
@@ -541,6 +565,7 @@ export default function StudioScreen() {
               <SvgText x={x} y={y + 4} textAnchor="middle" fill="#101722" fontSize={Math.max(9, Math.min(15, width / 5))} transform={`rotate(${item.rotationDegrees} ${x} ${y})`}>{item.name}</SvgText>
             </React.Fragment>;
           }) : null}
+          {layers.systems ? systems.map(item=>{const x=item.x*PIXELS_PER_METER,y=item.y*PIXELS_PER_METER,color=item.system==="electrical"?"#f5c451":"#54c7b5";return <React.Fragment key={item.id}><Circle cx={x} cy={y} r={item.id===selectedSystemId?17:14} fill="#101722" stroke={item.id===selectedSystemId?"#35d0e6":color} strokeWidth={2.5}/><SvgText x={x} y={y+4} fill={color} fontSize={10} textAnchor="middle" transform={`rotate(${item.rotationDegrees} ${x} ${y})`}>{SYSTEM_GLYPH[item.kind]}</SvgText><SvgText x={x} y={y+26} fill="#eef2f7" fontSize={10} textAnchor="middle">{item.label}</SvgText></React.Fragment>}) : null}
           {dimensionStart ? <Circle cx={dimensionStart.x * PIXELS_PER_METER} cy={dimensionStart.y * PIXELS_PER_METER} r={7} fill="#35d0e6" stroke="#eef2f7" strokeWidth={2} /> : null}
           {pendingPoint ? <Circle cx={pendingPoint.x * PIXELS_PER_METER} cy={pendingPoint.y * PIXELS_PER_METER} r={10} fill="#35d0e6" stroke="#eef2f7" strokeWidth={3} /> : null}
         </Svg>
@@ -559,7 +584,7 @@ export default function StudioScreen() {
           <Pressable onPress={() => router.push({ pathname: "/export", params: { projectId: activeProjectId, floorId: activeFloorId } })} className="flex-1 rounded-xl border border-[#35d0e655] bg-[#10202a] p-3"><Text className="text-center text-xs font-bold text-[#35d0e6]">تصدير DXF</Text></Pressable>
         </View>
         {layersOpen ? <View className="mb-2 flex-row flex-wrap gap-2 rounded-xl border border-[#243448] bg-[#111a25] p-3">
-          {([{id:"walls",label:"الجدران"},{id:"doors",label:"الأبواب"},{id:"windows",label:"النوافذ"},{id:"furniture",label:"الأثاث"},{id:"dimensions",label:"الأبعاد"},{id:"grid",label:"الشبكة"}] as {id:DrawingLayerId;label:string}[]).map(item => <Pressable key={item.id} onPress={() => toggleLayer(item.id)} className={`rounded-lg border px-3 py-2 ${layers[item.id] ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#0b1420]"}`}><Text className="text-xs text-[#eef2f7]">{layers[item.id] ? "✓ " : ""}{item.label}</Text></Pressable>)}
+          {([{id:"walls",label:"الجدران"},{id:"doors",label:"الأبواب"},{id:"windows",label:"النوافذ"},{id:"furniture",label:"الأثاث"},{id:"dimensions",label:"الأبعاد"},{id:"grid",label:"الشبكة"},{id:"systems",label:"الكهرباء والسباكة"}] as {id:DrawingLayerId;label:string}[]).map(item => <Pressable key={item.id} onPress={() => toggleLayer(item.id)} className={`rounded-lg border px-3 py-2 ${layers[item.id] ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#0b1420]"}`}><Text className="text-xs text-[#eef2f7]">{layers[item.id] ? "✓ " : ""}{item.label}</Text></Pressable>)}
         </View> : null}
         <View className="mb-2 flex-row flex-wrap gap-2">
           {floors.map(floor => <Pressable key={floor.id} onPress={() => router.replace({ pathname: "/studio", params: { projectId: activeProjectId, floorId: floor.id } })} className={`rounded-lg border px-3 py-2 ${floor.id === activeFloorId ? "border-[#e8b04b] bg-[#e8b04b22]" : "border-[#34465d] bg-[#111a25]"}`}><Text className="text-xs text-[#eef2f7]">{floor.name}</Text></Pressable>)}
@@ -574,8 +599,11 @@ export default function StudioScreen() {
             <Text className="text-xs font-bold text-[#eef2f7]">تحديد جدار</Text>
           </Pressable>
         <Pressable onPress={() => { setMode("furniture"); setSelectedWallId(null); setPendingPoint(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "furniture" ? "border-[#a78bfa] bg-[#a78bfa22]" : "border-[#34465d] bg-[#162235]"}`}><Ionicons name="cube-outline" size={16} color={mode === "furniture" ? "#a78bfa" : COLORS.text} /><Text className="text-xs font-bold text-[#eef2f7]">الأثاث</Text></Pressable>
+          <Pressable onPress={() => { setMode("system"); setPendingPoint(null); setDimensionStart(null); setSelectedWallId(null); setSelectedFurnitureId(null); setSelectedSystemId(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode==="system"?"border-[#54c7b5] bg-[#54c7b522]":"border-[#34465d] bg-[#162235]"}`}><Ionicons name="git-network-outline" size={16} color="#54c7b5"/><Text className="text-xs font-bold text-[#eef2f7]">أنظمة المبنى</Text></Pressable>
           <Pressable onPress={() => { setMode("dimension"); setDimensionStart(null); setPendingPoint(null); setSelectedWallId(null); setSelectedFurnitureId(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "dimension" ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#162235]"}`}><Ionicons name="resize-outline" size={16} color={mode === "dimension" ? "#35d0e6" : COLORS.text} /><Text className="text-xs font-bold text-[#eef2f7]">الأبعاد اليدوية</Text></Pressable>
         </View>
+
+        {mode === "system" ? (<View className="mb-2 rounded-xl border border-[#54c7b555] bg-[#102522] p-3"><Text className="mb-2 text-xs font-bold text-[#8fe0d2]">اختر رمزًا ثم المس مكانه على المخطط</Text><View className="flex-row flex-wrap gap-2">{(["light","outlet","switch","distribution-board","sink","toilet","shower","floor-drain","water-heater"] as SystemElementKind[]).map(kind=><Pressable key={kind} onPress={()=>setSystemKind(kind)} className={`rounded-lg border px-3 py-2 ${systemKind===kind?"border-[#54c7b5] bg-[#54c7b522]":"border-[#34465d] bg-[#0b1420]"}`}><Text className="text-[10px] text-[#eef2f7]">{SYSTEM_LABEL[kind]}</Text></Pressable>)}</View><Text className="mt-2 text-[10px] text-[#8b9bb0]">رموز تخطيطية أولية وليست مخطط تنفيذ معتمد.</Text></View>) : null}
 
         {mode === "furniture" ? (
           <View className="mb-2 rounded-xl border border-[#a78bfa55] bg-[#17152a] p-3">
@@ -602,7 +630,7 @@ export default function StudioScreen() {
                   <Pressable onPress={() => updateFurniture(() => null)} className="rounded-lg bg-[#8b3b3b] px-3 py-3"><Text className="text-xs font-bold text-white">حذف</Text></Pressable>
                 </View>
               </>
-            ) : selectedDimension ? (
+            ) : selectedSystem ? (<><Text className="mb-2 text-xs font-bold text-[#8fe0d2]">الرمز المحدد: {SYSTEM_LABEL[selectedSystem.kind]}</Text><View className="flex-row flex-wrap gap-2"><Pressable onPress={()=>moveSelectedSystem(0,-GRID_STEP_METERS)} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">أعلى</Text></Pressable><Pressable onPress={()=>moveSelectedSystem(0,GRID_STEP_METERS)} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">أسفل</Text></Pressable><Pressable onPress={()=>moveSelectedSystem(-GRID_STEP_METERS,0)} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">يسار</Text></Pressable><Pressable onPress={()=>moveSelectedSystem(GRID_STEP_METERS,0)} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">يمين</Text></Pressable><Pressable onPress={()=>updateSelectedSystem(item=>({...item,rotationDegrees:(item.rotationDegrees+15)%360}))} className="rounded-lg bg-[#6d5aa6] px-3 py-3"><Text className="text-xs text-white">تدوير 15°</Text></Pressable><Pressable onPress={()=>updateSelectedSystem(()=>null)} className="rounded-lg bg-[#8b3b3b] px-3 py-3"><Text className="text-xs text-white">حذف الرمز</Text></Pressable></View></> ) : selectedDimension ? (
               <>
                 <Text className="mb-2 text-xs font-bold text-[#9ecbd2]">البُعد المحدد • {Math.hypot(selectedDimension.end.x - selectedDimension.start.x, selectedDimension.end.y - selectedDimension.start.y).toFixed(2)} م</Text>
                 <View className="flex-row flex-wrap gap-2">
@@ -668,7 +696,7 @@ export default function StudioScreen() {
           <Text className="text-xs font-bold text-[#c4b5fd]">توزيع الكهرباء والسباكة</Text>
         </Pressable>
         <View className="rounded-xl border border-[#35d0e633] bg-[#10202a] px-3 py-2">
-          <Text className="text-center text-xs leading-5 text-[#9ecbd2]">{mode === "draw" ? "طريقة الرسم: اضغط نقطة البداية ثم نقطة النهاية. الالتقاط تلقائي كل 25 سم." : mode === "furniture" ? "اختر عنصرًا من المكتبة ثم اضغط على المخطط لإضافته. استخدم وضع التحديد لتدويره وتعديل مقاسه أو حذفه." : mode === "dimension" ? "اضغط نقطتين لإنشاء بُعد يدوي بينهما. القياس بالمتر ويحفظ مع الطابق." : "وضع التحديد: اضغط على الأثاث واسحبه لتحريكه، أو اختر جدارًا أو بُعدًا لتعديله."} الأبعاد محفوظة بالمتر.</Text>
+          <Text className="text-center text-xs leading-5 text-[#9ecbd2]">{mode === "draw" ? "طريقة الرسم: اضغط نقطة البداية ثم نقطة النهاية. الالتقاط تلقائي كل 25 سم." : mode === "furniture" ? "اختر عنصرًا من المكتبة ثم اضغط على المخطط لإضافته. استخدم وضع التحديد لتدويره وتعديل مقاسه أو حذفه." : mode === "dimension" ? "اضغط نقطتين لإنشاء بُعد يدوي بينهما. القياس بالمتر ويحفظ مع الطابق." : mode === "system" ? "اختر رمزًا ثم المس المخطط لوضعه. في وضع التحديد اختره لتحريكه أو تدويره أو حذفه." : "وضع التحديد: اضغط على الأثاث أو رموز الأنظمة لتحريكها أو اختر جدارًا أو بُعدًا لتعديله."} الأبعاد محفوظة بالمتر.</Text>
         </View>
       </View>
     </View>
