@@ -3,7 +3,7 @@ name: Build ARCHON Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/android-js-bundle, feature/local-project-storage, feature/2d-editor-foundation]
+    branches: [main, fix/android-js-bundle, feature/local-project-storage, feature/2d-editor-foundation, feature/archon-functional-mvp]
   pull_request:
     branches: [main]
 
