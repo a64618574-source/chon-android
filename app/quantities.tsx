@@ -62,10 +62,12 @@ export default function QuantitiesScreen() {
       setWallLength(0);
       setOpeningCount(0);
       setOpeningArea(0);
+      setElectricalCount(0);
+      setPlumbingCount(0);
       return;
     }
-    Promise.all([getProjectDrawing(selectedId, selectedFloorId), getProjectOpenings(selectedId, selectedFloorId)])
-      .then(([drawing, openings]) => {
+    Promise.all([getProjectDrawing(selectedId, selectedFloorId), getProjectOpenings(selectedId, selectedFloorId), getProjectSystems(selectedId, selectedFloorId)])
+      .then(([drawing, openings, systems]) => {
         if (!active) return;
         const total = drawing.walls.reduce((sum, wall) => sum + Math.hypot(
           wall.end.x - wall.start.x,
