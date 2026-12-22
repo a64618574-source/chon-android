@@ -26,7 +26,7 @@ import { getProjectFloors, type ArchonFloor } from "@/lib/floors";
 import { DEFAULT_DRAWING_LAYERS, getDrawingLayers, saveDrawingLayers, type DrawingLayerId, type DrawingLayerSettings } from "@/lib/drawing-layers";
 import { FURNITURE_CATALOG, getProjectFurniture, saveProjectFurniture, type FurnitureElement } from "@/lib/furniture";
 import { getProjectDimensions, saveProjectDimensions, type PlanDimension } from "@/lib/dimensions";
-import { getProjectSystems, saveProjectSystems, type PlanSystemElement, type SystemElementKind, systemForKind } from "@/lib/systems";
+import { getProjectSystems, getProjectSystemRoutes, saveProjectSystems, type PlanSystemElement, type PlanSystemRoute, type SystemElementKind, systemForKind } from "@/lib/systems";
 
 const VIEW_WIDTH = 1000;
 const VIEW_HEIGHT = 700;
@@ -69,6 +69,7 @@ export default function StudioScreen() {
   const [furniture, setFurniture] = useState<FurnitureElement[]>([]);
   const [dimensions, setDimensions] = useState<PlanDimension[]>([]);
   const [systems, setSystems] = useState<PlanSystemElement[]>([]);
+  const [systemRoutes, setSystemRoutes] = useState<PlanSystemRoute[]>([]);
   const [systemKind, setSystemKind] = useState<SystemElementKind>("light");
   const [selectedSystemId, setSelectedSystemId] = useState<string | null>(null);
   const [dimensionStart, setDimensionStart] = useState<DrawingPoint | null>(null);
@@ -124,7 +125,7 @@ export default function StudioScreen() {
         return;
       }
       try {
-        const [projects, drawing, savedOpenings, savedFloors, savedLayers, savedFurniture, savedDimensions, savedSystems] = await Promise.all([
+        const [projects, drawing, savedOpenings, savedFloors, savedLayers, savedFurniture, savedDimensions, savedSystems, savedRoutes] = await Promise.all([
           getProjects(),
           getProjectDrawing(activeProjectId, activeFloorId),
           getProjectOpenings(activeProjectId, activeFloorId),
@@ -133,6 +134,7 @@ export default function StudioScreen() {
           getProjectFurniture(activeProjectId, activeFloorId),
           getProjectDimensions(activeProjectId, activeFloorId),
           getProjectSystems(activeProjectId, activeFloorId),
+          getProjectSystemRoutes(activeProjectId, activeFloorId),
         ]);
         if (!alive) return;
         const found = projects.find((item) => item.id === activeProjectId) ?? null;
@@ -141,7 +143,7 @@ export default function StudioScreen() {
         setLayers(savedLayers);
         setFurniture(savedFurniture); furnitureRef.current = savedFurniture;
         setDimensions(savedDimensions); dimensionsRef.current = savedDimensions;
-        setSystems(savedSystems); systemsRef.current = savedSystems; setSelectedSystemId(null);
+        setSystems(savedSystems); systemsRef.current = savedSystems; setSystemRoutes(savedRoutes); setSelectedSystemId(null);
         setDimensionStart(null);
         setSelectedFurnitureId(null);
         setSelectedDimensionId(null);
@@ -563,6 +565,15 @@ export default function StudioScreen() {
             return <React.Fragment key={item.id}>
               <Rect x={x - width / 2} y={y - height / 2} width={width} height={height} rx={3} fill={item.color} fillOpacity={0.72} stroke={item.id === selectedFurnitureId ? "#35d0e6" : "#d8e1eb"} strokeWidth={item.id === selectedFurnitureId ? 3 : 1.5} transform={`rotate(${item.rotationDegrees} ${x} ${y})`} />
               <SvgText x={x} y={y + 4} textAnchor="middle" fill="#101722" fontSize={Math.max(9, Math.min(15, width / 5))} transform={`rotate(${item.rotationDegrees} ${x} ${y})`}>{item.name}</SvgText>
+            </React.Fragment>;
+          }) : null}
+          {layers.systems ? systemRoutes.map(route => {
+            const color = route.system === "electrical" ? "#f5c451" : "#54c7b5";
+            const length = route.points.slice(1).reduce((sum, point, index) => sum + Math.hypot(point.x - route.points[index].x, point.y - route.points[index].y), 0);
+            return <React.Fragment key={route.id}>
+              {route.points.slice(1).map((point, index) => <Line key={`${route.id}-segment-${index}`} x1={route.points[index].x * PIXELS_PER_METER} y1={route.points[index].y * PIXELS_PER_METER} x2={point.x * PIXELS_PER_METER} y2={point.y * PIXELS_PER_METER} stroke={color} strokeWidth={3.5} strokeLinecap="round" strokeDasharray="8 5" />)}
+              {route.points.slice(1, -1).map((point, index) => <Circle key={`${route.id}-bend-${index}`} cx={point.x * PIXELS_PER_METER} cy={point.y * PIXELS_PER_METER} r={4.5} fill="#101722" stroke={color} strokeWidth={2} />)}
+              <SvgText x={route.points[Math.floor(route.points.length / 2)].x * PIXELS_PER_METER} y={route.points[Math.floor(route.points.length / 2)].y * PIXELS_PER_METER - 9} fill={color} fontSize={11} textAnchor="middle">{route.label || (route.system === "electrical" ? "مسار كهرباء" : "مسار سباكة")} • {length.toFixed(2)}m</SvgText>
             </React.Fragment>;
           }) : null}
           {layers.systems ? systems.map(item=>{const x=item.x*PIXELS_PER_METER,y=item.y*PIXELS_PER_METER,color=item.system==="electrical"?"#f5c451":"#54c7b5";return <React.Fragment key={item.id}><Circle cx={x} cy={y} r={item.id===selectedSystemId?17:14} fill="#101722" stroke={item.id===selectedSystemId?"#35d0e6":color} strokeWidth={2.5}/><SvgText x={x} y={y+4} fill={color} fontSize={10} textAnchor="middle" transform={`rotate(${item.rotationDegrees} ${x} ${y})`}>{SYSTEM_GLYPH[item.kind]}</SvgText><SvgText x={x} y={y+26} fill="#eef2f7" fontSize={10} textAnchor="middle">{item.label}</SvgText></React.Fragment>}) : null}

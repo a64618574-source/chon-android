@@ -80,7 +80,7 @@ export function buildAssistantReply(message: string, context: AssistantProjectCo
     if (!context.rooms.length) return "لم أكتشف غرفًا مغلقة في هذا الطابق بعد. تأكد أن الجدران تلتقي لتكوين حدود مغلقة، وأن نقاط نهاياتها متطابقة.";
     return "الغرف المغلقة المكتشفة:\n" + context.rooms.map((room, index) =>
       `${index + 1}. مساحة ${format(room.areaSquareMeters)} م² — محيط ${format(room.perimeterMeters)} م.`,
-    ).join("\n") + "\n\nقد لا يكتشف المحرك بعض الأشكال المعقدة أو الجدران المتقاطعة حاليًا.";
+    ).join("\n") + "\n\nيعالج المحرك الجدران المشتركة ونقاط التقاطع الهندسية؛ راجع حدود الغرف والقياسات على المخطط قبل اعتمادها.";
   }
 
   if (/باب|نافذ|فتح/.test(prompt)) {

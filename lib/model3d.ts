@@ -1,12 +1,12 @@
 import type { WallSegment } from "@/lib/drawings";
 import type { WallOpening } from "@/lib/openings";
 import type { FurnitureElement } from "@/lib/furniture";
-import type { PlanSystemElement } from "@/lib/systems";
+import type { PlanSystemElement, PlanSystemRoute } from "@/lib/systems";
 
 export type Point3D = { x: number; y: number; z: number };
 export type ModelFace = {
   id: string;
-  kind: "wall" | "furniture" | "floor" | "system";
+  kind: "wall" | "furniture" | "floor" | "system" | "route";
   color: string;
   points: [Point3D, Point3D, Point3D, Point3D];
   depth: number;
@@ -67,6 +67,7 @@ export function buildModel3D(input: {
   openings: WallOpening[];
   furniture: FurnitureElement[];
   systems?: PlanSystemElement[];
+  systemRoutes?: PlanSystemRoute[];
   floorElevationMeters?: number;
   wallHeightMeters?: number;
   wallThicknessMeters?: number;
@@ -126,6 +127,26 @@ export function buildModel3D(input: {
       alongX: Math.cos(angle), alongY: Math.sin(angle),
       width: 0.14, depth: 0.14, bottom: elevation + 0.02, height: 0.12,
     }));
+  }
+
+  // Utility routes are schematic 3D ribbons; their elevations are visual offsets, not installation specifications.
+  for (const route of input.systemRoutes ?? []) {
+    const color = route.system === "electrical" ? "#f5c451" : "#54c7b5";
+    const bottom = elevation + (route.system === "electrical" ? 0.22 : 0.10);
+    for (let index = 1; index < route.points.length; index += 1) {
+      const start = route.points[index - 1];
+      const end = route.points[index];
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const length = Math.hypot(dx, dy);
+      if (!Number.isFinite(length) || length < 0.01) continue;
+      faces.push(...boxFaces({
+        id: `route-${route.id}-segment-${index - 1}`, kind: "route", color,
+        centerX: (start.x + end.x) / 2, centerY: (start.y + end.y) / 2,
+        alongX: dx / length, alongY: dy / length,
+        width: length, depth: 0.035, bottom, height: 0.025,
+      }));
+    }
   }
 
   // Add a subtle floor slab under all generated geometry.
