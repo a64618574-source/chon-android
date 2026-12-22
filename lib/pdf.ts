@@ -94,10 +94,12 @@ export function buildPlanPdf(input: {
   const plumbingCount = (input.systems ?? []).filter(item => item.system === "plumbing").length;
   const electricalRouteCount = (input.systemRoutes ?? []).filter(item => item.system === "electrical").length;
   const plumbingRouteCount = (input.systemRoutes ?? []).filter(item => item.system === "plumbing").length;
-  const summary = safeText(`Walls: ${input.walls.length} | Openings: ${input.openings.length} | Furniture: ${input.furniture.length} | Dimensions: ${input.dimensions.length} | Electrical: ${electricalCount} | Plumbing: ${plumbingCount} | E-routes: ${electricalRouteCount} | P-routes: ${plumbingRouteCount}`);
+  const summary = safeText(`Walls: ${input.walls.length} | Openings: ${input.openings.length} | Furniture: ${input.furniture.length} | Dimensions: ${input.dimensions.length} | Electrical: ${electricalCount} | Plumbing: ${plumbingCount}`);
+  const routeSummary = safeText(`Electrical routes: ${electricalRouteCount} | Plumbing routes: ${plumbingRouteCount}`);
   commands.push("BT /F1 16 Tf 50 800 Td (ARCHON - PLAN EXPORT) Tj ET");
   commands.push(`BT /F1 10 Tf 50 780 Td (${title}) Tj ET`);
   commands.push(`BT /F1 8 Tf 50 765 Td (${summary}) Tj ET`);
+  commands.push(`BT /F1 8 Tf 50 750 Td (${routeSummary}) Tj ET`);
   commands.push("BT /F1 8 Tf 50 35 Td (Schematic plan - verify dimensions before construction.) Tj ET");
   const stream = commands.join("\n");
   const objects = [
