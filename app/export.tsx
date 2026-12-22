@@ -125,7 +125,9 @@ export default function ExportScreen() {
           ["الجدران", counts.walls],
           ["الأبواب والنوافذ", counts.openings],
           ["الأثاث", counts.furniture],
-          ["الأبعاد اليدوية", counts.dimensions],\n          ["نقاط الكهرباء", counts.electrical],\n          ["نقاط السباكة", counts.plumbing],
+          ["الأبعاد اليدوية", counts.dimensions],
+          ["نقاط الكهرباء", counts.electrical],
+          ["نقاط السباكة", counts.plumbing],
         ].map(([label, value]) => (
           <View key={label} className="mb-2 flex-row items-center justify-between border-b border-[#243448] pb-2">
             <Text className="text-sm text-[#b8c4d4]">{label}</Text>
