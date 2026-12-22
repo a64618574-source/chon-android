@@ -450,7 +450,7 @@ export default function StudioScreen() {
           <Ionicons name="grid-outline" size={17} color={COLORS.gold} />
           <Text className="text-xs font-bold text-[#e8b04b]">إضافة الأبواب والنوافذ</Text>
         </Pressable>
-        <Pressable onPress={() => router.push({ pathname: "/rooms", params: { projectId: activeProjectId } })} className="mb-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#35d0e655] bg-[#35d0e611] p-3">
+        <Pressable onPress={() => router.push({ pathname: "/rooms", params: { projectId: activeProjectId, floorId: activeFloorId } })} className="mb-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#35d0e655] bg-[#35d0e611] p-3">
           <Ionicons name="home-outline" size={17} color={COLORS.cyan} />
           <Text className="text-xs font-bold text-[#35d0e6]">إدارة الغرف ومساحاتها</Text>
         </Pressable>
