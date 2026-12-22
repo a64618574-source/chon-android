@@ -20,7 +20,7 @@ export default function ExportScreen() {
   const [dxf, setDxf] = useState("");
   const [pdf, setPdf] = useState("");
   const [csv, setCsv] = useState("");
-  const [savingFormat, setSavingFormat] = useState<"DXF" | "PDF" | null>(null);
+  const [savingFormat, setSavingFormat] = useState<"DXF" | "PDF" | "CSV" | null>(null);
   const [counts, setCounts] = useState({ walls: 0, openings: 0, furniture: 0, dimensions: 0, electrical: 0, plumbing: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -75,8 +75,8 @@ export default function ExportScreen() {
     return output;
   };
 
-  const saveExportFile = async (format: "DXF" | "PDF") => {
-    const content = format === "DXF" ? dxf : pdf;
+  const saveExportFile = async (format: "DXF" | "PDF" | "CSV") => {
+    const content = format === "DXF" ? dxf : format === "PDF" ? pdf : csv;
     if (!content || Platform.OS !== "android") {
       setError("حفظ الملفات عبر مجلد الجهاز متاح حاليًا على Android فقط.");
       return;
