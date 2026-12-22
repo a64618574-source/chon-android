@@ -74,7 +74,7 @@ export default function ExportScreen() {
       </View>
       {error ? <Text className="mb-3 rounded-xl border border-[#f59e7244] bg-[#f59e7215] p-3 text-xs text-[#f59e72]">{error}</Text> : null}
       <View className="rounded-2xl border border-[#243448] bg-[#111a25] p-4">
-        <Text className="mb-1 text-base font-bold text-[#eef2f7]">ملف تبادل CAD • DXF R12</Text>
+        <Text className="mb-1 text-base font-bold text-[#eef2f7]">ملف تبادل CAD • DXF 2000</Text>
         <Text className="mb-4 text-xs leading-5 text-[#8b9bb0]">يحوّل عناصر الطابق إلى كيانات CAD على طبقات منفصلة وبوحدة المتر.</Text>
         {[
           ["الجدران", counts.walls],
