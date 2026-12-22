@@ -312,7 +312,7 @@ export default function StudioScreen() {
             <Text className="text-xs font-bold text-[#eef2f7]">رسم جدار</Text>
           </Pressable>
           <Pressable onPress={() => { setMode("select"); setPendingPoint(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "select" ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#162235]"}`}>
-            <Ionicons name="cursor" size={16} color={mode === "select" ? "#35d0e6" : COLORS.text} />
+            <Ionicons name="cursor-outline" size={16} color={mode === "select" ? "#35d0e6" : COLORS.text} />
             <Text className="text-xs font-bold text-[#eef2f7]">تحديد جدار</Text>
           </Pressable>
         </View>
