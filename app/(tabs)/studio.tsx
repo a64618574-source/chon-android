@@ -10,7 +10,7 @@ import {
   type GestureResponderEvent,
   type LayoutChangeEvent,
 } from "react-native";
-import Svg, { Circle, Line, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Line, Rect, Text as SvgText } from "react-native-svg";
 
 import { COLORS } from "@/components/archon-ui";
 import { getProjects, type ArchonProject } from "@/lib/projects";
@@ -24,6 +24,7 @@ import {
 import { getProjectOpenings, saveProjectOpenings, type WallOpening } from "@/lib/openings";
 import { getProjectFloors, type ArchonFloor } from "@/lib/floors";
 import { DEFAULT_DRAWING_LAYERS, getDrawingLayers, saveDrawingLayers, type DrawingLayerId, type DrawingLayerSettings } from "@/lib/drawing-layers";
+import { FURNITURE_CATALOG, getProjectFurniture, saveProjectFurniture, type FurnitureElement } from "@/lib/furniture";
 
 const VIEW_WIDTH = 1000;
 const VIEW_HEIGHT = 700;
@@ -58,13 +59,16 @@ export default function StudioScreen() {
   const undoRef = useRef<WallSegment[][]>([]);
   const redoRef = useRef<WallSegment[][]>([]);
   const [layersOpen, setLayersOpen] = useState(false);
+  const [furniture, setFurniture] = useState<FurnitureElement[]>([]);
+  const [selectedFurnitureId, setSelectedFurnitureId] = useState<string | null>(null);
+  const [catalogType, setCatalogType] = useState(FURNITURE_CATALOG[0].type);
   const [project, setProject] = useState<ArchonProject | null>(null);
   const [walls, setWalls] = useState<WallSegment[]>([]);
   const [openings, setOpenings] = useState<WallOpening[]>([]);
   const [pendingPoint, setPendingPoint] = useState<DrawingPoint | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 1, height: 1 });
   const [zoom, setZoom] = useState(1);
-  const [mode, setMode] = useState<"draw" | "select">("draw");
+  const [mode, setMode] = useState<"draw" | "select" | "furniture">("draw");
   const [selectedWallId, setSelectedWallId] = useState<string | null>(null);
   const [lengthInput, setLengthInput] = useState("");
   const [loading, setLoading] = useState(true);
@@ -85,18 +89,21 @@ export default function StudioScreen() {
         return;
       }
       try {
-        const [projects, drawing, savedOpenings, savedFloors, savedLayers] = await Promise.all([
+        const [projects, drawing, savedOpenings, savedFloors, savedLayers, savedFurniture] = await Promise.all([
           getProjects(),
           getProjectDrawing(activeProjectId, activeFloorId),
           getProjectOpenings(activeProjectId, activeFloorId),
           getProjectFloors(activeProjectId),
           getDrawingLayers(activeProjectId, activeFloorId),
+          getProjectFurniture(activeProjectId, activeFloorId),
         ]);
         if (!alive) return;
         const found = projects.find((item) => item.id === activeProjectId) ?? null;
         setProject(found);
         setFloors(savedFloors);
         setLayers(savedLayers);
+        setFurniture(savedFurniture);
+        setSelectedFurnitureId(null);
         undoRef.current = []; redoRef.current = [];
         setUndoStack([]); setRedoStack([]);
         setWalls(drawing.walls);
@@ -155,7 +162,25 @@ export default function StudioScreen() {
       y: snapToGrid(svgY / PIXELS_PER_METER),
     };
 
+    if (mode === "furniture") {
+      const catalogItem = FURNITURE_CATALOG.find(item => item.type === catalogType);
+      if (catalogItem) {
+        const next = [...furniture, { id: `furniture-${Date.now().toString(36)}-${furniture.length}`, type: catalogItem.type, name: catalogItem.name, x: point.x, y: point.y, widthMeters: catalogItem.widthMeters, depthMeters: catalogItem.depthMeters, rotationDegrees: 0, color: catalogItem.color, createdAt: new Date().toISOString() }];
+        setFurniture(next);
+        setSelectedFurnitureId(next[next.length - 1].id);
+        void saveProjectFurniture(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ عنصر الأثاث."));
+      }
+      return;
+    }
+
     if (mode === "select") {
+      const nearestFurniture = furniture.map(item => ({ item, distance: Math.hypot(point.x - item.x, point.y - item.y) })).sort((a,b) => a.distance - b.distance)[0];
+      if (nearestFurniture && nearestFurniture.distance <= Math.max(nearestFurniture.item.widthMeters, nearestFurniture.item.depthMeters) / 2 + 0.25) {
+        setSelectedFurnitureId(nearestFurniture.item.id);
+        setSelectedWallId(null);
+        return;
+      }
+      setSelectedFurnitureId(null);
       const nearest = wallsRef.current
         .map((wall) => ({ wall, distance: distanceToSegment(point, wall) }))
         .sort((a, b) => a.distance - b.distance)[0];
@@ -193,7 +218,7 @@ export default function StudioScreen() {
     setWalls(nextWalls);
     setPendingPoint(null);
     void persistWalls(nextWalls);
-  }, [activeProjectId, canvasSize.height, canvasSize.width, loading, mode, pendingPoint, persistWalls, project, zoom]);
+  }, [activeFloorId, activeProjectId, canvasSize.height, canvasSize.width, catalogType, furniture, loading, mode, pendingPoint, persistWalls, project, zoom]);
 
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -202,6 +227,13 @@ export default function StudioScreen() {
   }), [addPoint]);
 
   const selectedWall = walls.find((wall) => wall.id === selectedWallId) ?? null;
+  const selectedFurniture = furniture.find(item => item.id === selectedFurnitureId) ?? null;
+  const updateFurniture = (updater: (item: FurnitureElement) => FurnitureElement | null) => {
+    if (!selectedFurnitureId) return;
+    const next = furniture.map(item => item.id === selectedFurnitureId ? updater(item) : item).filter((item): item is FurnitureElement => item !== null);
+    setFurniture(next);
+    void saveProjectFurniture(activeProjectId, activeFloorId, next).catch(() => setError("تعذّر حفظ تعديل الأثاث."));
+  };
 
   const applyWallLength = () => {
     if (!selectedWall || saving) return;
@@ -373,6 +405,14 @@ export default function StudioScreen() {
               </React.Fragment>
             );
           }) : null}
+          {layers.furniture ? furniture.map(item => {
+            const x = item.x * PIXELS_PER_METER; const y = item.y * PIXELS_PER_METER;
+            const width = item.widthMeters * PIXELS_PER_METER; const height = item.depthMeters * PIXELS_PER_METER;
+            return <React.Fragment key={item.id}>
+              <Rect x={x - width / 2} y={y - height / 2} width={width} height={height} rx={3} fill={item.color} fillOpacity={0.72} stroke={item.id === selectedFurnitureId ? "#35d0e6" : "#d8e1eb"} strokeWidth={item.id === selectedFurnitureId ? 3 : 1.5} transform={`rotate(${item.rotationDegrees} ${x} ${y})`} />
+              <SvgText x={x} y={y + 4} textAnchor="middle" fill="#101722" fontSize={Math.max(9, Math.min(15, width / 5))} transform={`rotate(${item.rotationDegrees} ${x} ${y})`}>{item.name}</SvgText>
+            </React.Fragment>;
+          }) : null}
           {pendingPoint ? <Circle cx={pendingPoint.x * PIXELS_PER_METER} cy={pendingPoint.y * PIXELS_PER_METER} r={10} fill="#35d0e6" stroke="#eef2f7" strokeWidth={3} /> : null}
         </Svg>
         {loading ? <View className="absolute inset-0 items-center justify-center bg-[#080d14cc]"><Text className="text-sm text-[#eef2f7]">جارٍ تحميل المخطط...</Text></View> : null}
@@ -389,25 +429,45 @@ export default function StudioScreen() {
           <Pressable onPress={() => setLayersOpen(value => !value)} className="flex-1 rounded-xl border border-[#34465d] bg-[#162235] p-3"><Text className="text-center text-xs font-bold text-[#eef2f7]">الطبقات</Text></Pressable>
         </View>
         {layersOpen ? <View className="mb-2 flex-row flex-wrap gap-2 rounded-xl border border-[#243448] bg-[#111a25] p-3">
-          {([{id:"walls",label:"الجدران"},{id:"doors",label:"الأبواب"},{id:"windows",label:"النوافذ"},{id:"dimensions",label:"الأبعاد"},{id:"grid",label:"الشبكة"}] as {id:DrawingLayerId;label:string}[]).map(item => <Pressable key={item.id} onPress={() => toggleLayer(item.id)} className={`rounded-lg border px-3 py-2 ${layers[item.id] ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#0b1420]"}`}><Text className="text-xs text-[#eef2f7]">{layers[item.id] ? "✓ " : ""}{item.label}</Text></Pressable>)}
+          {([{id:"walls",label:"الجدران"},{id:"doors",label:"الأبواب"},{id:"windows",label:"النوافذ"},{id:"furniture",label:"الأثاث"},{id:"dimensions",label:"الأبعاد"},{id:"grid",label:"الشبكة"}] as {id:DrawingLayerId;label:string}[]).map(item => <Pressable key={item.id} onPress={() => toggleLayer(item.id)} className={`rounded-lg border px-3 py-2 ${layers[item.id] ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#0b1420]"}`}><Text className="text-xs text-[#eef2f7]">{layers[item.id] ? "✓ " : ""}{item.label}</Text></Pressable>)}
         </View> : null}
         <View className="mb-2 flex-row flex-wrap gap-2">
           {floors.map(floor => <Pressable key={floor.id} onPress={() => router.replace({ pathname: "/studio", params: { projectId: activeProjectId, floorId: floor.id } })} className={`rounded-lg border px-3 py-2 ${floor.id === activeFloorId ? "border-[#e8b04b] bg-[#e8b04b22]" : "border-[#34465d] bg-[#111a25]"}`}><Text className="text-xs text-[#eef2f7]">{floor.name}</Text></Pressable>)}
         </View>
         <View className="mb-2 flex-row gap-2">
-          <Pressable onPress={() => { setMode("draw"); setSelectedWallId(null); setPendingPoint(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "draw" ? "border-[#e8b04b] bg-[#e8b04b22]" : "border-[#34465d] bg-[#162235]"}`}>
+          <Pressable onPress={() => { setMode("draw"); setSelectedWallId(null); setSelectedFurnitureId(null); setPendingPoint(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "draw" ? "border-[#e8b04b] bg-[#e8b04b22]" : "border-[#34465d] bg-[#162235]"}`}>
             <Ionicons name="pencil" size={16} color={mode === "draw" ? COLORS.gold : COLORS.text} />
             <Text className="text-xs font-bold text-[#eef2f7]">رسم جدار</Text>
           </Pressable>
-          <Pressable onPress={() => { setMode("select"); setPendingPoint(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "select" ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#162235]"}`}>
+          <Pressable onPress={() => { setMode("select"); setPendingPoint(null); setSelectedFurnitureId(null); }} className={`flex-1 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "select" ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#162235]"}`}>
             <Ionicons name="scan-outline" size={16} color={mode === "select" ? "#35d0e6" : COLORS.text} />
             <Text className="text-xs font-bold text-[#eef2f7]">تحديد جدار</Text>
           </Pressable>
+        <Pressable onPress={() => { setMode("furniture"); setSelectedWallId(null); setPendingPoint(null); }} className={`mb-2 flex-row items-center justify-center gap-2 rounded-xl border p-3 ${mode === "furniture" ? "border-[#a78bfa] bg-[#a78bfa22]" : "border-[#34465d] bg-[#162235]"}`}><Ionicons name="cube-outline" size={16} color={mode === "furniture" ? "#a78bfa" : COLORS.text} /><Text className="text-xs font-bold text-[#eef2f7]">الأثاث</Text></Pressable>
         </View>
+
+        {mode === "furniture" ? (
+          <View className="mb-2 rounded-xl border border-[#a78bfa55] bg-[#17152a] p-3">
+            <Text className="mb-2 text-xs font-bold text-[#c4b5fd]">اختر عنصرًا ثم اضغط مكانه في المخطط</Text>
+            <View className="flex-row flex-wrap gap-2">{FURNITURE_CATALOG.map(item => <Pressable key={item.type} onPress={() => setCatalogType(item.type)} className={`rounded-lg border px-3 py-2 ${catalogType === item.type ? "border-[#a78bfa] bg-[#a78bfa22]" : "border-[#34465d] bg-[#0b1420]"}`}><Text className="text-[10px] text-[#eef2f7]">{item.name}</Text></Pressable>)}</View>
+          </View>
+        ) : null}
 
         {mode === "select" ? (
           <View className="mb-2 rounded-xl border border-[#35d0e633] bg-[#10202a] p-3">
-            {selectedWall ? (
+            {selectedFurniture ? (
+              <>
+                <Text className="mb-2 text-xs font-bold text-[#c4b5fd]">العنصر المحدد: {selectedFurniture.name}</Text>
+                <View className="flex-row flex-wrap gap-2">
+                  <Pressable onPress={() => updateFurniture(item => ({ ...item, rotationDegrees: (item.rotationDegrees + 15) % 360 }))} className="rounded-lg bg-[#6d5aa6] px-3 py-3"><Text className="text-xs font-bold text-white">تدوير 15°</Text></Pressable>
+                  <Pressable onPress={() => updateFurniture(item => ({ ...item, widthMeters: Math.min(20, item.widthMeters + 0.1) }))} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">عرض +10 سم</Text></Pressable>
+                  <Pressable onPress={() => updateFurniture(item => ({ ...item, widthMeters: Math.max(0.1, item.widthMeters - 0.1) }))} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">عرض -10 سم</Text></Pressable>
+                  <Pressable onPress={() => updateFurniture(item => ({ ...item, depthMeters: Math.min(20, item.depthMeters + 0.1) }))} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">عمق +10 سم</Text></Pressable>
+                  <Pressable onPress={() => updateFurniture(item => ({ ...item, depthMeters: Math.max(0.1, item.depthMeters - 0.1) }))} className="rounded-lg bg-[#34465d] px-3 py-3"><Text className="text-xs text-white">عمق -10 سم</Text></Pressable>
+                  <Pressable onPress={() => updateFurniture(() => null)} className="rounded-lg bg-[#8b3b3b] px-3 py-3"><Text className="text-xs font-bold text-white">حذف</Text></Pressable>
+                </View>
+              </>
+            ) : selectedWall ? (
               <>
                 <Text className="mb-2 text-xs font-bold text-[#9ecbd2]">الجدار المحدد • الطول الحالي {wallLength(selectedWall).toFixed(2)} م</Text>
                 <View className="flex-row items-center gap-2">
@@ -455,7 +515,7 @@ export default function StudioScreen() {
           <Text className="text-xs font-bold text-[#35d0e6]">إدارة الغرف ومساحاتها</Text>
         </Pressable>
         <View className="rounded-xl border border-[#35d0e633] bg-[#10202a] px-3 py-2">
-          <Text className="text-center text-xs leading-5 text-[#9ecbd2]">{mode === "draw" ? "طريقة الرسم: اضغط نقطة البداية ثم نقطة النهاية. الالتقاط تلقائي كل 25 سم." : "وضع التحديد: اختر جدارًا من المخطط ثم أدخل طوله الجديد بالمتر."} الأبعاد محفوظة بالمتر.</Text>
+          <Text className="text-center text-xs leading-5 text-[#9ecbd2]">{mode === "draw" ? "طريقة الرسم: اضغط نقطة البداية ثم نقطة النهاية. الالتقاط تلقائي كل 25 سم." : mode === "furniture" ? "اختر عنصرًا من المكتبة ثم اضغط على المخطط لإضافته. استخدم وضع التحديد لتدويره وتعديل مقاسه أو حذفه." : "وضع التحديد: اختر جدارًا أو قطعة أثاث من المخطط لتعديلها."} الأبعاد محفوظة بالمتر.</Text>
         </View>
       </View>
     </View>
