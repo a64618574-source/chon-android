@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   countSystemElements,
+  calculateRouteLength,
+  routeKindSystem,
+  validateSystemRoute,
   systemForKind,
   validateSystemElement,
   type PlanSystemElement,
@@ -45,5 +48,38 @@ describe("building system plan elements", () => {
     ];
     expect(countSystemElements(elements, "electrical")).toBe(2);
     expect(countSystemElements(elements, "plumbing")).toBe(1);
+  });
+});
+
+
+describe("utility route geometry", () => {
+  const route = (overrides: Partial<Parameters<typeof validateSystemRoute>[0]> = {}) => ({
+    system: "electrical" as const,
+    kind: "lighting" as const,
+    fromElementId: "a",
+    toElementId: "b",
+    points: [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 4 }],
+    label: "",
+    ...overrides,
+  });
+
+  it("calculates polyline length including bends", () => {
+    expect(calculateRouteLength([{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 4 }])).toBe(7);
+  });
+
+  it("maps route types to the correct utility system", () => {
+    expect(routeKindSystem("lighting")).toBe("electrical");
+    expect(routeKindSystem("power")).toBe("electrical");
+    expect(routeKindSystem("cold-water")).toBe("plumbing");
+    expect(routeKindSystem("drainage")).toBe("plumbing");
+  });
+
+  it("accepts valid routes and rejects invalid endpoints, points and systems", () => {
+    expect(validateSystemRoute(route())).toBeNull();
+    expect(validateSystemRoute(route({ toElementId: "a" })).toContain("مختلفتين");
+    expect(validateSystemRoute(route({ system: "plumbing" })).toContain("لا يتوافق");
+    expect(validateSystemRoute(route({ points: [{ x: 0, y: 0 }] })).toContain("نقطتين");
+    expect(validateSystemRoute(route({ points: [{ x: 0, y: 0 }, { x: Number.NaN, y: 1 }] })).toContain("إحداثيات");
+    expect(validateSystemRoute(route({ points: [{ x: 1, y: 1 }, { x: 1, y: 1 }] })).toContain("أكبر من صفر");
   });
 });
