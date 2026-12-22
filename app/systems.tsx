@@ -8,10 +8,13 @@ import {
   countSystemElements,
   getProjectSystems,
   removeProjectSystemElement,
+  updateProjectSystemElement,
   addProjectSystemRoute,
+  updateProjectSystemRoute,
   getProjectSystemRoutes,
   removeProjectSystemRoute,
   calculateRouteLength,
+  analyzeUtilityPlan,
   type PlanSystemRoute,
   type UtilityRouteKind,
   type PlanSystemElement,
@@ -51,6 +54,8 @@ export default function SystemsScreen() {
   const [routeTo, setRouteTo] = useState("");
   const [waypointsText, setWaypointsText] = useState("");
   const [routeLabel, setRouteLabel] = useState("");
+  const [editingElementId, setEditingElementId] = useState<string | null>(null);
+  const [editingRouteId, setEditingRouteId] = useState<string | null>(null);
   const [system, setSystem] = useState<UtilitySystem>("electrical");
   const [kind, setKind] = useState<SystemElementKind>("light");
   const [x, setX] = useState("0");
@@ -113,12 +118,17 @@ export default function SystemsScreen() {
     setError("");
     setNotice("");
     try {
-      const updated = await addProjectSystemElement(activeProjectId, activeFloorId, {
-        system, kind, x: px, y: py, rotationDegrees: angle, label: label.trim(),
-      });
+      const input = { system, kind, x: px, y: py, rotationDegrees: angle, label: label.trim() };
+      const updated = editingElementId
+        ? await updateProjectSystemElement(activeProjectId, activeFloorId, editingElementId, input)
+        : await addProjectSystemElement(activeProjectId, activeFloorId, input);
       setElements(updated);
+      if (editingElementId) {
+        setRoutes(await getProjectSystemRoutes(activeProjectId, activeFloorId));
+        setEditingElementId(null);
+        setNotice("تم تعديل العنصر وتحديث نهايات المسارات المرتبطة به.");
+      } else setNotice("تمت إضافة العنصر وحفظه في الطابق المحدد.");
       setLabel("");
-      setNotice("تمت إضافة العنصر وحفظه في الطابق المحدد.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذّر حفظ العنصر.");
     } finally {
@@ -126,6 +136,11 @@ export default function SystemsScreen() {
     }
   };
 
+  const editElement = (item: PlanSystemElement) => {
+    setSystem(item.system); setKind(item.kind); setX(String(item.x)); setY(String(item.y));
+    setRotation(String(item.rotationDegrees)); setLabel(item.label); setEditingElementId(item.id);
+    setNotice("عدّل بيانات العنصر ثم احفظ التغييرات."); setError("");
+  };
   const removeElement = async (id: string) => {
     if (saving) return;
     setSaving(true);
@@ -133,7 +148,9 @@ export default function SystemsScreen() {
     try {
       const updated = await removeProjectSystemElement(activeProjectId, activeFloorId, id);
       setElements(updated);
-      setNotice("تم حذف العنصر.");
+      setRoutes(await getProjectSystemRoutes(activeProjectId, activeFloorId));
+      if (editingElementId === id) setEditingElementId(null);
+      setNotice("تم حذف العنصر والمسارات المرتبطة به لمنع بقاء مراجع غير صالحة.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذّر حذف العنصر.");
     } finally {
@@ -143,6 +160,7 @@ export default function SystemsScreen() {
 
   const routeElements = elements.filter(item => item.system === system);
   const visibleRoutes = routes.filter(item => item.system === system);
+  const audit = useMemo(() => analyzeUtilityPlan(elements, routes), [elements, routes]);
   const parseWaypoints = () => {
     if (!waypointsText.trim()) return [];
     return waypointsText.split(";").map(pair => {
@@ -155,20 +173,27 @@ export default function SystemsScreen() {
     if (saving) return;
     setSaving(true); setError(""); setNotice("");
     try {
-      const updated = await addProjectSystemRoute(activeProjectId, activeFloorId, {
-        system, kind: routeKind, fromElementId: routeFrom, toElementId: routeTo,
-        waypoints: parseWaypoints(), label: routeLabel.trim(),
-      });
+      const input = { system, kind: routeKind, fromElementId: routeFrom, toElementId: routeTo,
+        waypoints: parseWaypoints(), label: routeLabel.trim() };
+      const updated = editingRouteId
+        ? await updateProjectSystemRoute(activeProjectId, activeFloorId, editingRouteId, input)
+        : await addProjectSystemRoute(activeProjectId, activeFloorId, input);
       setRoutes(updated); setWaypointsText(""); setRouteLabel("");
-      setNotice("تم حفظ المسار وحساب طوله الهندسي.");
+      setNotice(editingRouteId ? "تم تحديث المسار وحساب طوله من جديد." : "تم حفظ المسار وحساب طوله الهندسي.");
+      setEditingRouteId(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذّر حفظ المسار.");
     } finally { setSaving(false); }
   };
+  const editRoute = (route: PlanSystemRoute) => {
+    setSystem(route.system); setRouteKind(route.kind); setRouteFrom(route.fromElementId); setRouteTo(route.toElementId);
+    setWaypointsText(route.points.slice(1, -1).map(point => `${point.x},${point.y}`).join(";"));
+    setRouteLabel(route.label); setEditingRouteId(route.id); setNotice("عدّل المسار ثم احفظ التغييرات."); setError("");
+  };
   const deleteRoute = async (id: string) => {
     if (saving) return;
     setSaving(true); setError("");
-    try { setRoutes(await removeProjectSystemRoute(activeProjectId, activeFloorId, id)); setNotice("تم حذف المسار."); }
+    try { setRoutes(await removeProjectSystemRoute(activeProjectId, activeFloorId, id)); if (editingRouteId === id) setEditingRouteId(null); setNotice("تم حذف المسار."); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "تعذّر حذف المسار."); }
     finally { setSaving(false); }
   };
@@ -216,7 +241,7 @@ export default function SystemsScreen() {
           {(["electrical", "plumbing"] as UtilitySystem[]).map(item => <Pressable key={item} onPress={() => setSystem(item)} className={`flex-1 rounded-xl border p-3 ${system === item ? "border-[#35d0e6] bg-[#35d0e622]" : "border-[#34465d] bg-[#111a25]"}`}><Text className="text-center text-sm font-bold text-[#eef2f7]">{SYSTEM_NAMES[item]}</Text></Pressable>)}
         </View>
         <View className="mb-4 rounded-2xl border border-[#243448] bg-[#111a25] p-4">
-          <Text className="mb-3 text-sm font-bold text-[#eef2f7]">إضافة عنصر إلى المخطط</Text>
+          <Text className="mb-3 text-sm font-bold text-[#eef2f7]">{editingElementId ? "تعديل عنصر المخطط" : "إضافة عنصر إلى المخطط"}</Text>
           <View className="mb-3 flex-row flex-wrap gap-2">
             {CATALOG[system].map(item => <Pressable key={item.kind} onPress={() => setKind(item.kind)} className={`rounded-lg border px-3 py-2 ${kind === item.kind ? "border-[#e8b04b] bg-[#e8b04b22]" : "border-[#34465d] bg-[#0b1420]"}`}><Text className="text-xs font-bold text-[#eef2f7]">{item.name}</Text></Pressable>)}
           </View>
@@ -230,8 +255,9 @@ export default function SystemsScreen() {
             <View className="flex-1"><Text className="mb-1 text-xs text-[#b8c4d4]">الاسم أو الرقم (اختياري)</Text><TextInput value={label} onChangeText={setLabel} maxLength={40} placeholder={selectedName} placeholderTextColor="#718096" className="rounded-xl border border-[#34465d] bg-[#0b1420] px-3 py-3 text-right text-[#eef2f7]" /></View>
           </View>
           <Pressable onPress={() => void addElement()} disabled={saving || loading} className="rounded-xl bg-[#e8b04b] p-4 disabled:opacity-40">
-            <Text className="text-center text-sm font-bold text-[#101722]">{saving ? "جارٍ الحفظ..." : "إضافة وحفظ العنصر"}</Text>
+            <Text className="text-center text-sm font-bold text-[#101722]">{saving ? "جارٍ الحفظ..." : editingElementId ? "حفظ تعديل العنصر" : "إضافة وحفظ العنصر"}</Text>
           </Pressable>
+          {editingElementId ? <Pressable onPress={() => { setEditingElementId(null); setLabel(""); }} className="mt-2 rounded-xl border border-[#34465d] p-3"><Text className="text-center text-xs text-[#b8c4d4]">إلغاء التعديل</Text></Pressable> : null}
         </View>
         <Text className="mb-2 text-sm font-bold text-[#eef2f7]">{SYSTEM_NAMES[system]} • {visibleElements.length} عنصر</Text>
         {loading ? <Text className="py-4 text-center text-sm text-[#8b9bb0]">جارٍ تحميل العناصر...</Text> : null}
@@ -243,11 +269,11 @@ export default function SystemsScreen() {
               <Text className="text-sm font-bold text-[#eef2f7]">{item.label || name}</Text>
               <Text className="mt-1 text-xs text-[#8b9bb0]">{name} • X {item.x.toFixed(2)} م • Y {item.y.toFixed(2)} م • {item.rotationDegrees}°</Text>
             </View>
-            <Pressable onPress={() => void removeElement(item.id)} disabled={saving} className="ml-3 rounded-lg bg-[#8b3b3b] px-3 py-2"><Text className="text-xs font-bold text-white">حذف</Text></Pressable>
+            <View className="ml-2 gap-2"><Pressable onPress={() => editElement(item)} disabled={saving} className="rounded-lg border border-[#35d0e655] px-3 py-2"><Text className="text-xs font-bold text-[#35d0e6]">تعديل</Text></Pressable><Pressable onPress={() => void removeElement(item.id)} disabled={saving} className="rounded-lg bg-[#8b3b3b] px-3 py-2"><Text className="text-xs font-bold text-white">حذف</Text></Pressable></View>
           </View>;
         })}
         <View className="mb-4 mt-4 rounded-2xl border border-[#35d0e655] bg-[#101b29] p-4">
-          <Text className="mb-1 text-sm font-bold text-[#eef2f7]">مسارات التمديدات</Text>
+          <Text className="mb-1 text-sm font-bold text-[#eef2f7]">{editingRouteId ? "تعديل مسار التمديدات" : "مسارات التمديدات"}</Text>
           <Text className="mb-3 text-xs leading-5 text-[#8b9bb0]">اربط نقطتين من النظام نفسه، وأضف نقاط انعطاف اختيارية بصيغة X,Y مفصولة بفاصلة منقوطة. الطول محسوب من هندسة المسار بالمتر.</Text>
           <View className="mb-3 flex-row flex-wrap gap-2">
             {(system === "electrical" ? (["lighting", "power"] as UtilityRouteKind[]) : (["cold-water", "hot-water", "drainage"] as UtilityRouteKind[])).map(item => {
@@ -266,13 +292,26 @@ export default function SystemsScreen() {
           </View>
           <TextInput value={waypointsText} onChangeText={setWaypointsText} placeholder="نقاط انعطاف اختيارية: 2,3;4,3" placeholderTextColor="#718096" className="mb-2 rounded-xl border border-[#34465d] bg-[#0b1420] px-3 py-3 text-right text-sm text-[#eef2f7]" />
           <TextInput value={routeLabel} onChangeText={setRouteLabel} maxLength={40} placeholder="اسم المسار (اختياري)" placeholderTextColor="#718096" className="mb-3 rounded-xl border border-[#34465d] bg-[#0b1420] px-3 py-3 text-right text-sm text-[#eef2f7]" />
-          <Pressable onPress={() => void addRoute()} disabled={saving || routeElements.length < 2} className="rounded-xl bg-[#35d0e6] p-3 disabled:opacity-40"><Text className="text-center text-sm font-bold text-[#07131a]">حفظ المسار وحساب الطول</Text></Pressable>
+          <Pressable onPress={() => void addRoute()} disabled={saving || routeElements.length < 2} className="rounded-xl bg-[#35d0e6] p-3 disabled:opacity-40"><Text className="text-center text-sm font-bold text-[#07131a]">{editingRouteId ? "حفظ تعديل المسار" : "حفظ المسار وحساب الطول"}</Text></Pressable>
+          {editingRouteId ? <Pressable onPress={() => { setEditingRouteId(null); setWaypointsText(""); setRouteLabel(""); }} className="mt-2 rounded-xl border border-[#34465d] p-3"><Text className="text-center text-xs text-[#b8c4d4]">إلغاء تعديل المسار</Text></Pressable> : null}
           <Text className="mb-2 mt-4 text-xs font-bold text-[#eef2f7]">المسارات المحفوظة ({visibleRoutes.length})</Text>
           {visibleRoutes.map(route => <View key={route.id} className="mb-2 flex-row items-center justify-between rounded-xl border border-[#243448] bg-[#0b1420] p-3">
             <View className="flex-1"><Text className="text-xs font-bold text-[#eef2f7]">{route.label || route.kind}</Text><Text className="mt-1 text-xs text-[#8b9bb0]">{calculateRouteLength(route.points).toFixed(2)} م • {route.points.length} نقاط</Text></View>
-            <Pressable onPress={() => void deleteRoute(route.id)} disabled={saving} className="rounded-lg bg-[#8b3b3b] px-3 py-2"><Text className="text-xs text-white">حذف</Text></Pressable>
+            <View className="ml-2 gap-2"><Pressable onPress={() => editRoute(route)} disabled={saving} className="rounded-lg border border-[#35d0e655] px-3 py-2"><Text className="text-xs text-[#35d0e6]">تعديل</Text></Pressable><Pressable onPress={() => void deleteRoute(route.id)} disabled={saving} className="rounded-lg bg-[#8b3b3b] px-3 py-2"><Text className="text-xs text-white">حذف</Text></Pressable></View>
           </View>)}
           {!visibleRoutes.length ? <Text className="text-xs text-[#8b9bb0]">لا توجد مسارات محفوظة لهذا النظام.</Text> : null}
+        </View>
+        <View className="mb-4 rounded-2xl border border-[#34465d] bg-[#111a25] p-4">
+          <Text className="mb-3 text-sm font-bold text-[#eef2f7]">مراجعة سلامة التمديدات</Text>
+          <View className="flex-row gap-2">
+            <View className="flex-1 rounded-xl bg-[#0b1420] p-3"><Text className="text-xs text-[#8b9bb0]">طول الكهرباء</Text><Text className="mt-1 font-bold text-[#e8b04b]">{audit.totalRouteLengthMeters.electrical.toFixed(2)} م</Text></View>
+            <View className="flex-1 rounded-xl bg-[#0b1420] p-3"><Text className="text-xs text-[#8b9bb0]">طول السباكة</Text><Text className="mt-1 font-bold text-[#35d0e6]">{audit.totalRouteLengthMeters.plumbing.toFixed(2)} م</Text></View>
+          </View>
+          <Text className="mt-3 text-xs text-[#b8c4d4]">العناصر: {elements.length} • المسارات: {routes.length}</Text>
+          {audit.issues.length === 0
+            ? <Text className="mt-2 text-xs text-[#7dd3a7]">لم تُكتشف مراجع مفقودة أو أخطاء هندسية أساسية في بيانات المسارات.</Text>
+            : <View className="mt-2 gap-2">{audit.issues.map(issue => <Text key={issue.routeId + issue.code} className="text-xs leading-5 text-[#f0b58f]">• {issue.message}</Text>)}</View>}
+          <Text className="mt-2 text-[10px] leading-4 text-[#718096]">هذه مراجعة اتساق للبيانات الهندسية وليست اعتمادًا للكود أو حسابًا للأحمال والأقطار.</Text>
         </View>
         {error ? <Text className="mb-3 mt-2 rounded-xl border border-[#f59e7244] bg-[#f59e7215] p-3 text-xs leading-5 text-[#f59e72]">{error}</Text> : null}
         {notice ? <Text className="mb-3 mt-2 rounded-xl border border-[#35d0e644] bg-[#35d0e611] p-3 text-xs text-[#35d0e6]">{notice}</Text> : null}
