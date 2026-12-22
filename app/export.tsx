@@ -20,6 +20,7 @@ export default function ExportScreen() {
   const [counts, setCounts] = useState({ walls: 0, openings: 0, furniture: 0, dimensions: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -73,6 +74,7 @@ export default function ExportScreen() {
     }
     setSavingFormat(format);
     setError("");
+    setNotice("");
     try {
       const permission = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
       if (!permission.granted) return;
@@ -82,7 +84,7 @@ export default function ExportScreen() {
       await FileSystem.writeAsStringAsync(uri, format === "PDF" ? toBase64(content) : content, {
         encoding: format === "PDF" ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8,
       });
-      setError(`تم حفظ ملف ${format} داخل المجلد الذي اخترته.`);
+      setNotice(`تم حفظ ملف ${format} داخل المجلد الذي اخترته.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `تعذّر حفظ ملف ${format}.`);
     } finally {
@@ -112,6 +114,7 @@ export default function ExportScreen() {
         <Ionicons name="share-social-outline" size={22} color="#35d0e6" />
       </View>
       {error ? <Text className="mb-3 rounded-xl border border-[#f59e7244] bg-[#f59e7215] p-3 text-xs text-[#f59e72]">{error}</Text> : null}
+      {notice ? <Text className="mb-3 rounded-xl border border-[#35d0e644] bg-[#35d0e615] p-3 text-xs text-[#8de7ef]">{notice}</Text> : null}
       <View className="rounded-2xl border border-[#243448] bg-[#111a25] p-4">
         <Text className="mb-1 text-base font-bold text-[#eef2f7]">ملف تبادل CAD • DXF 2000</Text>
         <Text className="mb-4 text-xs leading-5 text-[#8b9bb0]">يحوّل عناصر الطابق إلى كيانات CAD على طبقات منفصلة وبوحدة المتر.</Text>
