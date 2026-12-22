@@ -1,18 +1,22 @@
 import React, { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { Share, Text, Pressable, View } from "react-native";
+import { Platform, Share, Text, Pressable, View } from "react-native";
+import * as FileSystem from "expo-file-system/legacy";
 import { Ionicons } from "@expo/vector-icons";
 import { getProjectDrawing } from "@/lib/drawings";
 import { getProjectOpenings } from "@/lib/openings";
 import { getProjectFurniture } from "@/lib/furniture";
 import { getProjectDimensions } from "@/lib/dimensions";
 import { buildPlanDxf } from "@/lib/dxf";
+import { buildPlanPdf } from "@/lib/pdf";
 
 export default function ExportScreen() {
   const { projectId, floorId } = useLocalSearchParams<{ projectId?: string; floorId?: string }>();
   const activeProjectId = typeof projectId === "string" ? projectId : "";
   const activeFloorId = typeof floorId === "string" ? floorId : "ground";
   const [dxf, setDxf] = useState("");
+  const [pdf, setPdf] = useState("");
+  const [savingFormat, setSavingFormat] = useState<"DXF" | "PDF" | null>(null);
   const [counts, setCounts] = useState({ walls: 0, openings: 0, furniture: 0, dimensions: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -35,8 +39,10 @@ export default function ExportScreen() {
           dimensions,
           drawingName: `ARCHON_${activeFloorId}`,
         });
+        const pdfOutput = buildPlanPdf({ walls: drawing.walls, openings, furniture, dimensions, projectName: `ARCHON ${activeProjectId}`, floorName: activeFloorId });
         if (!alive) return;
         setDxf(output);
+        setPdf(pdfOutput);
         setCounts({ walls: drawing.walls.length, openings: openings.length, furniture: furniture.length, dimensions: dimensions.length });
       } catch (cause) {
         if (alive) setError(cause instanceof Error ? cause.message : "تعذّر تجهيز التصدير.");
@@ -48,13 +54,46 @@ export default function ExportScreen() {
     return () => { alive = false; };
   }, [activeProjectId, activeFloorId]);
 
+  const toBase64 = (value: string) => {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let output = "";
+    for (let i = 0; i < value.length; i += 3) {
+      const a = value.charCodeAt(i), hasB = i + 1 < value.length, hasC = i + 2 < value.length;
+      const b = hasB ? value.charCodeAt(i + 1) : 0, c = hasC ? value.charCodeAt(i + 2) : 0;
+      output += chars[a >> 2] + chars[((a & 3) << 4) | (b >> 4)] + (hasB ? chars[((b & 15) << 2) | (c >> 6)] : "=") + (hasC ? chars[c & 63] : "=");
+    }
+    return output;
+  };
+
+  const saveExportFile = async (format: "DXF" | "PDF") => {
+    const content = format === "DXF" ? dxf : pdf;
+    if (!content || Platform.OS !== "android") {
+      setError("حفظ الملفات عبر مجلد الجهاز متاح حاليًا على Android فقط.");
+      return;
+    }
+    setSavingFormat(format);
+    setError("");
+    try {
+      const permission = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+      if (!permission.granted) return;
+      const baseName = `ARCHON_${activeProjectId}_${activeFloorId}`.replace(/[^A-Za-z0-9_-]/g, "_");
+      const mimeType = format === "DXF" ? "application/dxf" : "application/pdf";
+      const uri = await FileSystem.StorageAccessFramework.createFileAsync(permission.directoryUri, `${baseName}.${format.toLowerCase()}`, mimeType);
+      await FileSystem.writeAsStringAsync(uri, format === "PDF" ? toBase64(content) : content, {
+        encoding: format === "PDF" ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8,
+      });
+      setError(`تم حفظ ملف ${format} داخل المجلد الذي اخترته.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `تعذّر حفظ ملف ${format}.`);
+    } finally {
+      setSavingFormat(null);
+    }
+  };
+
   const shareDxf = async () => {
     if (!dxf) return;
     try {
-      await Share.share({
-        title: "ARCHON DXF",
-        message: dxf,
-      });
+      await Share.share({ title: "ARCHON DXF", message: dxf });
     } catch {
       setError("تعذّرت مشاركة بيانات DXF.");
     }
@@ -87,13 +126,21 @@ export default function ExportScreen() {
             <Text className="text-sm font-bold text-[#eef2f7]">{value}</Text>
           </View>
         ))}
-        <Pressable onPress={shareDxf} disabled={loading || !dxf} className="mt-3 flex-row items-center justify-center gap-2 rounded-xl bg-[#35d0e6] p-4 disabled:opacity-40">
-          <Ionicons name="share-outline" size={18} color="#08121a" />
-          <Text className="font-bold text-[#08121a]">{loading ? "جارٍ تجهيز DXF..." : "مشاركة بيانات DXF"}</Text>
+        <Pressable onPress={() => void saveExportFile("DXF")} disabled={loading || !dxf || savingFormat !== null} className="mt-3 flex-row items-center justify-center gap-2 rounded-xl bg-[#35d0e6] p-4 disabled:opacity-40">
+          <Ionicons name="download-outline" size={18} color="#08121a" />
+          <Text className="font-bold text-[#08121a]">{savingFormat === "DXF" ? "جارٍ حفظ DXF..." : "حفظ ملف DXF"}</Text>
+        </Pressable>
+        <Pressable onPress={() => void saveExportFile("PDF")} disabled={loading || !pdf || savingFormat !== null} className="mt-2 flex-row items-center justify-center gap-2 rounded-xl border border-[#35d0e6] p-4 disabled:opacity-40">
+          <Ionicons name="document-text-outline" size={18} color="#35d0e6" />
+          <Text className="font-bold text-[#35d0e6]">{savingFormat === "PDF" ? "جارٍ حفظ PDF..." : "حفظ مخطط PDF"}</Text>
+        </Pressable>
+        <Pressable onPress={shareDxf} disabled={loading || !dxf} className="mt-2 flex-row items-center justify-center gap-2 rounded-xl bg-[#243448] p-3 disabled:opacity-40">
+          <Ionicons name="share-outline" size={16} color="#eef2f7" />
+          <Text className="text-xs font-bold text-[#eef2f7]">مشاركة نص DXF</Text>
         </Pressable>
       </View>
       <View className="mt-4 rounded-xl border border-[#e8b04b44] bg-[#e8b04b12] p-3">
-        <Text className="text-xs leading-5 text-[#e8c98e]">ملاحظة: هذه النسخة تشارك نص DXF عبر قائمة المشاركة في الهاتف، وليست بعد ملفًا مرفقًا بامتداد .dxf. لا تشمل حاليًا إخراج PDF أو استيراد DXF، وقد تحتاج بعض برامج CAD إلى ضبط الوحدات أو مراجعة العناصر بعد الفتح.</Text>
+        <Text className="text-xs leading-5 text-[#e8c98e]">اختر مجلدًا على جهاز Android لحفظ ملف DXF أو PDF فعلي. ملف PDF مخطط متجهي تخطيطي، وليس مستند اعتماد هندسي أو مخطط تنفيذ.</Text>
       </View>
     </View>
   );
