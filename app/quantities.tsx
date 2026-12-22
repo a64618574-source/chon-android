@@ -3,10 +3,11 @@ import { router, useFocusEffect } from "expo-router";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { ActionButton, BrandHeader, COLORS, Page, SectionTitle } from "@/components/archon-ui";
 import { getProjects, type ArchonProject } from "@/lib/projects";
-import { getProjectDrawing } from "@/lib/drawings";
-import { getProjectOpenings, totalOpeningArea } from "@/lib/openings";
+import { findClosedRooms, getProjectDrawing, type WallSegment } from "@/lib/drawings";
+import { getProjectOpenings, totalOpeningArea, type WallOpening } from "@/lib/openings";
 import { getProjectFloors, type ArchonFloor } from "@/lib/floors";
 import { getProjectSystems } from "@/lib/systems";
+import { calculateBillOfQuantities } from "@/lib/boq";
 
 export default function QuantitiesScreen() {
   const [projects, setProjects] = useState<ArchonProject[]>([]);
@@ -14,6 +15,9 @@ export default function QuantitiesScreen() {
   const [floors, setFloors] = useState<ArchonFloor[]>([]);
   const [selectedFloorId, setSelectedFloorId] = useState("ground");
   const [wallLength, setWallLength] = useState(0);
+  const [wallsForBoq, setWallsForBoq] = useState<WallSegment[]>([]);
+  const [openingsForBoq, setOpeningsForBoq] = useState<WallOpening[]>([]);
+  const [roomsForBoq, setRoomsForBoq] = useState<{ areaSquareMeters: number; perimeterMeters: number }[]>([]);
   const [openingCount, setOpeningCount] = useState(0);
   const [openingArea, setOpeningArea] = useState(0);
   const [electricalCount, setElectricalCount] = useState(0);
@@ -69,6 +73,9 @@ export default function QuantitiesScreen() {
     Promise.all([getProjectDrawing(selectedId, selectedFloorId), getProjectOpenings(selectedId, selectedFloorId), getProjectSystems(selectedId, selectedFloorId)])
       .then(([drawing, openings, systems]) => {
         if (!active) return;
+        setWallsForBoq(drawing.walls);
+        setOpeningsForBoq(openings);
+        setRoomsForBoq(findClosedRooms(drawing.walls));
         const total = drawing.walls.reduce((sum, wall) => sum + Math.hypot(
           wall.end.x - wall.start.x,
           wall.end.y - wall.start.y,
@@ -91,6 +98,14 @@ export default function QuantitiesScreen() {
   const grossWallArea = useMemo(() => wallLength * height, [wallLength, height]);
   const netWallArea = Math.max(0, grossWallArea - openingArea);
   const estimatedCost = netWallArea * rate;
+  const boq = useMemo(() => calculateBillOfQuantities({
+    walls: wallsForBoq,
+    openings: openingsForBoq,
+    rooms: roomsForBoq,
+    wallHeightMeters: height,
+    electricalCount,
+    plumbingCount,
+  }), [wallsForBoq, openingsForBoq, roomsForBoq, height, electricalCount, plumbingCount]);
   const selectedProject = projects.find((project) => project.id === selectedId);
 
   return (
@@ -161,6 +176,20 @@ export default function QuantitiesScreen() {
       </View>
       <View className="mb-4 rounded-2xl border border-[#f59e7244] bg-[#f59e7210] p-4">
         <Text className="text-xs leading-5 text-[#f0b58f]">الحصر تقديري: تُخصم مساحة كل باب ونافذة من مجموع مساحة الجدران باستخدام الارتفاع الذي أدخلته. لا يشمل سماكات الجدران أو الهدر أو اللياسة من الجهتين أو بنود الخرسانة والكهرباء والصحي. تأكد أن ارتفاعات الفتحات لا تتجاوز ارتفاع الجدار وأن كل فتحة محسوبة على جدارها الصحيح.</Text>
+      </View>
+      <SectionTitle>جدول الكميات التقديري</SectionTitle>
+      <View className="mb-3 rounded-2xl border border-[#243448] bg-[#111a25] p-4">
+        <Text className="mb-3 text-xs leading-5 text-[#8b9bb0]">يشمل التشطيبات والبلوك والبلاط ونقاط الخدمات اعتمادًا على المخطط الحالي. مقاسات البلوك والبلاط افتراضية، ويمكن تطويرها لاحقًا إلى إعدادات مواد قابلة للتعديل.</Text>
+        {boq.lines.map((line, index) => (
+          <View key={line.code} className={`flex-row items-start justify-between gap-3 py-3 ${index ? "border-t border-[#243448]" : ""}`}>
+            <View className="flex-1">
+              <Text className="text-sm font-semibold text-[#eef2f7]">{line.title}</Text>
+              {line.note ? <Text className="mt-1 text-[10px] leading-4 text-[#8b9bb0]">{line.note}</Text> : null}
+            </View>
+            <Text className="text-sm font-bold text-[#e8b04b]">{line.quantity.toFixed(line.unit === "قطعة" ? 0 : 2)} {line.unit}</Text>
+          </View>
+        ))}
+        <Text className="mt-2 border-t border-[#243448] pt-3 text-[10px] leading-4 text-[#f0b58f]">تنبيه: هذه كميات استرشادية وليست مخططات تنفيذ أو اعتمادًا هندسيًا. لا تعتمدها للشراء أو البناء قبل مراجعة الأبعاد الفعلية ومواصفات المواد ومهندس مختص.</Text>
       </View>
       <ActionButton icon="grid-outline" onPress={() => selectedId ? router.push({ pathname: "/openings", params: { projectId: selectedId, floorId: selectedFloorId } }) : router.push("/projects")}>{selectedId ? "إدارة الأبواب والنوافذ" : "إنشاء مشروع"}</ActionButton>
       <View className="mt-3">
