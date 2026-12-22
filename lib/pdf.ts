@@ -80,7 +80,8 @@ export function buildPlanPdf(input: {
     }
     for (const point of route.points.slice(1, -1)) {
       const center = map(point);
-      commands.push(`${center.x.toFixed(2)} ${center.y.toFixed(2)} 2 0 360 arc S`);
+      drawLine({ x: point.x - 0.045, y: point.y }, { x: point.x + 0.045, y: point.y });
+      drawLine({ x: point.x, y: point.y - 0.045 }, { x: point.x, y: point.y + 0.045 });
     }
     const routeLength = route.points.slice(1).reduce((sum, point, index) => sum + Math.hypot(point.x - route.points[index].x, point.y - route.points[index].y), 0);
     const middle = map(route.points[Math.floor(route.points.length / 2)]);
