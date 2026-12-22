@@ -4,11 +4,14 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { ActionButton, BrandHeader, COLORS, Page, SectionTitle } from "@/components/archon-ui";
 import { getProjects, type ArchonProject } from "@/lib/projects";
 import { getProjectDrawing } from "@/lib/drawings";
+import { getProjectOpenings, totalOpeningArea } from "@/lib/openings";
 
 export default function QuantitiesScreen() {
   const [projects, setProjects] = useState<ArchonProject[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [wallLength, setWallLength] = useState(0);
+  const [openingCount, setOpeningCount] = useState(0);
+  const [openingArea, setOpeningArea] = useState(0);
   const [wallHeight, setWallHeight] = useState("3");
   const [pricePerSquareMeter, setPricePerSquareMeter] = useState("");
   const [loading, setLoading] = useState(true);
@@ -35,33 +38,38 @@ export default function QuantitiesScreen() {
     let active = true;
     if (!selectedId) {
       setWallLength(0);
+      setOpeningCount(0);
+      setOpeningArea(0);
       return;
     }
-    getProjectDrawing(selectedId)
-      .then((drawing) => {
+    Promise.all([getProjectDrawing(selectedId), getProjectOpenings(selectedId)])
+      .then(([drawing, openings]) => {
         if (!active) return;
         const total = drawing.walls.reduce((sum, wall) => sum + Math.hypot(
           wall.end.x - wall.start.x,
           wall.end.y - wall.start.y,
         ), 0);
         setWallLength(total);
+        setOpeningCount(openings.length);
+        setOpeningArea(totalOpeningArea(openings));
         setError("");
       })
       .catch(() => {
-        if (active) setError("تعذّر قراءة مخطط المشروع المحدد.");
+        if (active) setError("تعذّر قراءة المخطط أو فتحاته للمشروع المحدد.");
       });
     return () => { active = false; };
   }, [selectedId]);
 
-  const height = Math.max(0, Number(wallHeight) || 0);
-  const rate = Math.max(0, Number(pricePerSquareMeter) || 0);
-  const wallArea = useMemo(() => wallLength * height, [wallLength, height]);
-  const estimatedCost = wallArea * rate;
+  const height = Math.max(0, Number(wallHeight.replace(",", ".")) || 0);
+  const rate = Math.max(0, Number(pricePerSquareMeter.replace(",", ".")) || 0);
+  const grossWallArea = useMemo(() => wallLength * height, [wallLength, height]);
+  const netWallArea = Math.max(0, grossWallArea - openingArea);
+  const estimatedCost = netWallArea * rate;
   const selectedProject = projects.find((project) => project.id === selectedId);
 
   return (
     <Page>
-      <BrandHeader title="الكميات والتكاليف" subtitle="حصر أولي مرتبط بجدران مخطط المشروع" />
+      <BrandHeader title="الكميات والتكاليف" subtitle="حصر أولي للجدران مع خصم مساحة الفتحات" />
       <SectionTitle>اختر المشروع</SectionTitle>
       {loading ? <Text className="mb-4 text-sm text-[#8b9bb0]">جارٍ تحميل المشاريع...</Text> : null}
       {!loading && projects.length === 0 ? (
@@ -92,8 +100,18 @@ export default function QuantitiesScreen() {
       <SectionTitle>نتائج الحصر الأولي</SectionTitle>
       <View className="mb-3 flex-row gap-3">
         <View className="flex-1 rounded-2xl border border-[#243448] bg-[#111a25] p-4">
-          <Text className="text-xs text-[#8b9bb0]">مساحة الجدران النظرية</Text>
-          <Text className="mt-2 text-xl font-bold text-[#eef2f7]">{wallArea.toFixed(2)} م²</Text>
+          <Text className="text-xs text-[#8b9bb0]">المساحة الإجمالية</Text>
+          <Text className="mt-2 text-xl font-bold text-[#eef2f7]">{grossWallArea.toFixed(2)} م²</Text>
+        </View>
+        <View className="flex-1 rounded-2xl border border-[#243448] bg-[#111a25] p-4">
+          <Text className="text-xs text-[#8b9bb0]">مساحة الفتحات ({openingCount})</Text>
+          <Text className="mt-2 text-xl font-bold text-[#f0b58f]">{openingArea.toFixed(2)} م²</Text>
+        </View>
+      </View>
+      <View className="mb-3 flex-row gap-3">
+        <View className="flex-1 rounded-2xl border border-[#243448] bg-[#111a25] p-4">
+          <Text className="text-xs text-[#8b9bb0]">المساحة الصافية التقديرية</Text>
+          <Text className="mt-2 text-xl font-bold text-[#eef2f7]">{netWallArea.toFixed(2)} م²</Text>
         </View>
         <View className="flex-1 rounded-2xl border border-[#243448] bg-[#111a25] p-4">
           <Text className="text-xs text-[#8b9bb0]">التكلفة التقديرية</Text>
@@ -101,9 +119,12 @@ export default function QuantitiesScreen() {
         </View>
       </View>
       <View className="mb-4 rounded-2xl border border-[#f59e7244] bg-[#f59e7210] p-4">
-        <Text className="text-xs leading-5 text-[#f0b58f]">هذا حصر هندسي أولي لطول الجدران ومساحتها النظرية فقط. لا يخصم الأبواب والنوافذ، ولا يشمل سماكات الجدران أو الهدر أو بنود الخرسانة والكهرباء والصحي. راجع القياسات والأسعار قبل الشراء أو التنفيذ.</Text>
+        <Text className="text-xs leading-5 text-[#f0b58f]">الحصر تقديري: تُخصم مساحة كل باب ونافذة من مجموع مساحة الجدران باستخدام الارتفاع الذي أدخلته. لا يشمل سماكات الجدران أو الهدر أو اللياسة من الجهتين أو بنود الخرسانة والكهرباء والصحي. تأكد أن ارتفاعات الفتحات لا تتجاوز ارتفاع الجدار وأن كل فتحة محسوبة على جدارها الصحيح.</Text>
       </View>
-      <ActionButton icon="create-outline" onPress={() => selectedId ? router.push({ pathname: "/studio", params: { projectId: selectedId, mode: "2d" } }) : router.push("/projects")}>{selectedId ? "العودة إلى محرر المشروع" : "إنشاء مشروع"}</ActionButton>
+      <ActionButton icon="door-open" onPress={() => selectedId ? router.push({ pathname: "/openings", params: { projectId: selectedId } }) : router.push("/projects")}>{selectedId ? "إدارة الأبواب والنوافذ" : "إنشاء مشروع"}</ActionButton>
+      <View className="mt-3">
+        <ActionButton icon="create-outline" onPress={() => selectedId ? router.push({ pathname: "/studio", params: { projectId: selectedId, mode: "2d" } }) : router.push("/projects")}>{selectedId ? "العودة إلى محرر المشروع" : "إنشاء مشروع"}</ActionButton>
+      </View>
     </Page>
   );
 }
