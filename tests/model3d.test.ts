@@ -3,6 +3,7 @@ import { buildModel3D } from "../lib/model3d";
 import type { WallSegment } from "../lib/drawings";
 import type { WallOpening } from "../lib/openings";
 import type { FurnitureElement } from "../lib/furniture";
+import type { PlanSystemElement } from "../lib/systems";
 
 const wall: WallSegment = {
   id: "wall-a",
@@ -48,6 +49,20 @@ describe("buildModel3D", () => {
     expect(model.faces).toHaveLength(7);
     expect(model.bounds.minZ).toBeCloseTo(3.19);
     expect(model.bounds.maxZ).toBeCloseTo(4.02);
+  });
+
+  it("adds color-coded electrical and plumbing markers to the 3D scene", () => {
+    const systems: PlanSystemElement[] = [
+      { id: "light-1", system: "electrical", kind: "light", x: 1, y: 1, rotationDegrees: 0, label: "إنارة", createdAt: new Date(0).toISOString() },
+      { id: "sink-1", system: "plumbing", kind: "sink", x: 2, y: 1, rotationDegrees: 90, label: "مغسلة", createdAt: new Date(0).toISOString() },
+    ];
+    const model = buildModel3D({ walls: [], openings: [], furniture: [], systems, floorElevationMeters: 2 });
+    const markers = model.faces.filter(face => face.kind === "system");
+    expect(markers).toHaveLength(12);
+    expect(markers.some(face => face.color === "#e8b04b")).toBe(true);
+    expect(markers.some(face => face.color === "#35d0e6")).toBe(true);
+    expect(model.bounds.minZ).toBeCloseTo(1.99);
+    expect(model.bounds.maxZ).toBeCloseTo(2.14);
   });
 
   it("ignores openings that belong to other walls", () => {
