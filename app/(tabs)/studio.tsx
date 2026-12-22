@@ -447,7 +447,8 @@ export default function StudioScreen() {
               <SvgText x={x} y={y + 4} textAnchor="middle" fill="#101722" fontSize={Math.max(9, Math.min(15, width / 5))} transform={`rotate(${item.rotationDegrees} ${x} ${y})`}>{item.name}</SvgText>
             </React.Fragment>;
           }) : null}
-          {dimensionStart ? <Circle cx={dimensionStart.x * PIXELS_PER_METER} cy={dimensionStart.y * PIXELS_PER_METER} r={7} fill="#35d0e6" stroke="#eef2f7" strokeWidth={2} /> : null}\n          {pendingPoint ? <Circle cx={pendingPoint.x * PIXELS_PER_METER} cy={pendingPoint.y * PIXELS_PER_METER} r={10} fill="#35d0e6" stroke="#eef2f7" strokeWidth={3} /> : null}
+          {dimensionStart ? <Circle cx={dimensionStart.x * PIXELS_PER_METER} cy={dimensionStart.y * PIXELS_PER_METER} r={7} fill="#35d0e6" stroke="#eef2f7" strokeWidth={2} /> : null}
+          {pendingPoint ? <Circle cx={pendingPoint.x * PIXELS_PER_METER} cy={pendingPoint.y * PIXELS_PER_METER} r={10} fill="#35d0e6" stroke="#eef2f7" strokeWidth={3} /> : null}
         </Svg>
         {loading ? <View className="absolute inset-0 items-center justify-center bg-[#080d14cc]"><Text className="text-sm text-[#eef2f7]">جارٍ تحميل المخطط...</Text></View> : null}
         {!loading && walls.length === 0 && !pendingPoint ? (
