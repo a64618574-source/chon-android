@@ -38,7 +38,7 @@ type Block = { content: string; start: number; end: number };
 
 /** Read balanced named blocks, including nested holes blocks. */
 function findBlocks(source: string, name: string): Block[] {
-  const opening = new RegExp(`\\\\b${name}\\\\s*\\\\{`, "g");
+  const opening = new RegExp(`\\b${name}\\s*\\{`, "g");
   const blocks: Block[] = [];
   let match: RegExpExecArray | null;
   while ((match = opening.exec(source))) {
@@ -69,7 +69,7 @@ function readPoints(value: string): FlooraPoint[] {
 
 function readHoles(block: string): FlooraPoint[][] {
   const holes: FlooraPoint[][] = [];
-  const holePattern = new RegExp(`\\\\bhole\\\\s+(${COORDINATE_SEQUENCE})`, "g");
+  const holePattern = new RegExp(`\\bhole\\s+(${COORDINATE_SEQUENCE})`, "g");
   for (const match of block.matchAll(holePattern)) {
     const ring = readPoints(match[1]);
     if (ring.length >= 3) holes.push(ring);
@@ -78,11 +78,11 @@ function readHoles(block: string): FlooraPoint[][] {
 }
 
 function readMassingPolygon(block: string): { coordinates: FlooraPoint[]; holes: FlooraPoint[][] } | undefined {
-  const polygonPattern = new RegExp(\`\\\\bpolygon\\\\s+(\${COORDINATE_SEQUENCE})\`, "g");
+  const polygonPattern = new RegExp(\`\\bpolygon\\s+(\${COORDINATE_SEQUENCE})\`, "g");
   const match = polygonPattern.exec(block);
   if (!match) return undefined;
   const start = (match.index ?? 0) + match[0].length;
-  const holesMatch = block.slice(start).match(new RegExp("^\\\\s*holes\\\\s*\\\\{([\\\\s\\\\S]*?)\\\\}"));
+  const holesMatch = block.slice(start).match(new RegExp("^\\s*holes\\s*\\{([\\s\\S]*?)\\}"));
   return {
     coordinates: readPoints(match[1]),
     holes: holesMatch ? readHoles(holesMatch[1]) : [],
@@ -92,7 +92,7 @@ function readMassingPolygon(block: string): { coordinates: FlooraPoint[]; holes:
 function readPolygons(block: string): FlooraPolygon[] {
   const polygons: FlooraPolygon[] = [];
   const polygonPattern = new RegExp(
-    `\\\\bpolygon\\\\s+(\\\\w+)\\\\s+(${COORDINATE_SEQUENCE})`,
+    `\\bpolygon\\s+(\\w+)\\s+(${COORDINATE_SEQUENCE})`,
     "g",
   );
   for (const match of block.matchAll(polygonPattern)) {
@@ -128,7 +128,7 @@ export function parseFlooraDsl(generatedText: string): FlooraLayout {
   const spacesBlocks = findBlocks(source, "spaces");
 
   const numberField = (name: string, text: string) => {
-    const match = text.match(new RegExp(`\\\\b${name}\\\\s+(${NUMBER})`));
+    const match = text.match(new RegExp(`\\b${name}\\s+(${NUMBER})`));
     return match ? Number(match[1]) : undefined;
   };
   const occupancy = buildingBlock.match(/\boccupancy_type\s+([\w-]+)/);
