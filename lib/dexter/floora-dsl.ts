@@ -78,7 +78,7 @@ function readHoles(block: string): FlooraPoint[][] {
 }
 
 function readMassingPolygon(block: string): { coordinates: FlooraPoint[]; holes: FlooraPoint[][] } | undefined {
-  const polygonPattern = new RegExp(\`\\bpolygon\\s+(\${COORDINATE_SEQUENCE})\`, "g");
+  const polygonPattern = new RegExp("\\bpolygon\\s+(" + COORDINATE_SEQUENCE + ")", "g");
   const match = polygonPattern.exec(block);
   if (!match) return undefined;
   const start = (match.index ?? 0) + match[0].length;
