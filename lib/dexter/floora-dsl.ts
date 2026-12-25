@@ -77,6 +77,18 @@ function readHoles(block: string): FlooraPoint[][] {
   return holes;
 }
 
+function readMassingPolygon(block: string): { coordinates: FlooraPoint[]; holes: FlooraPoint[][] } | undefined {
+  const polygonPattern = new RegExp(\`\\\\bpolygon\\\\s+(\${COORDINATE_SEQUENCE})\`, "g");
+  const match = polygonPattern.exec(block);
+  if (!match) return undefined;
+  const start = (match.index ?? 0) + match[0].length;
+  const holesMatch = block.slice(start).match(new RegExp("^\\\\s*holes\\\\s*\\\\{([\\\\s\\\\S]*?)\\\\}"));
+  return {
+    coordinates: readPoints(match[1]),
+    holes: holesMatch ? readHoles(holesMatch[1]) : [],
+  };
+}
+
 function readPolygons(block: string): FlooraPolygon[] {
   const polygons: FlooraPolygon[] = [];
   const polygonPattern = new RegExp(
@@ -124,7 +136,7 @@ export function parseFlooraDsl(generatedText: string): FlooraLayout {
 
   const massing: FlooraMassing[] = [];
   for (const block of massingBlocks) {
-    const polygon = readPolygons(block.content)[0];
+    const polygon = readMassingPolygon(block.content);
     const height = numberField("height", block.content);
     if (polygon && height !== undefined) massing.push({ height, coordinates: polygon.coordinates, holes: polygon.holes });
   }
