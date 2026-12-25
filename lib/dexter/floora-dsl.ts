@@ -86,7 +86,7 @@ function readPolygons(block: string): FlooraPolygon[] {
   for (const match of block.matchAll(polygonPattern)) {
     const start = (match.index ?? 0) + match[0].length;
     const tail = block.slice(start);
-    const holesMatch = tail.match(/^\\s*holes\\s*\\{([\\s\\S]*?)\\}/);
+    const holesMatch = tail.match(/^\s*holes\s*\{([\s\S]*?)\}/);
     polygons.push({
       type: match[1],
       coordinates: readPoints(match[2]),
@@ -98,8 +98,8 @@ function readPolygons(block: string): FlooraPolygon[] {
 
 /** Extract prompt and completion blocks using FLOORA's public format. */
 export function extractFlooraText(generatedText: string): { prompt: string; completion: string; combined: string } {
-  const context = generatedText.match(/<context>([\\s\\S]*?)<\\/context>/);
-  const completion = generatedText.match(/<completion>([\\s\\S]*?)(?:<\\/completion>|$)/);
+  const context = generatedText.match(/<context>([\s\S]*?)<\/context>/);
+  const completion = generatedText.match(/<completion>([\s\S]*?)(?:<\/completion>|$)/);
   const promptText = context?.[1]?.trim() ?? "";
   const completionText = completion?.[1]?.trim() ?? "";
   const combined = [promptText, completionText].filter(Boolean).join(" ");
@@ -119,8 +119,8 @@ export function parseFlooraDsl(generatedText: string): FlooraLayout {
     const match = text.match(new RegExp(`\\\\b${name}\\\\s+(${NUMBER})`));
     return match ? Number(match[1]) : undefined;
   };
-  const occupancy = buildingBlock.match(/\\boccupancy_type\\s+([\\w-]+)/);
-  const material = structureBlock.match(/\\bmaterial\\s+([\\w-]+)/);
+  const occupancy = buildingBlock.match(/\boccupancy_type\s+([\w-]+)/);
+  const material = structureBlock.match(/\bmaterial\s+([\w-]+)/);
 
   const massing: FlooraMassing[] = [];
   for (const block of massingBlocks) {
